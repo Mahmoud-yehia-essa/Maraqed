@@ -52,11 +52,13 @@
 @foreach($news as $key => $item)
 <tr>
 <td> {{ $key+1 }} </td>
-<td>{{ $item->title }}</td>
-<td class="question-column text-wrap">{{ $item->des }}</td>
+<td  style="font-weight: bold; line-height: 2.1;">{{ $item->title }}</td>
+{{-- <td class="question-column text-wrap">{{ $item->des }}</td> --}}
 
 
-
+<td class="question-column text-wrap" style="font-weight: bold; line-height: 2.1;">
+    {{ $item->des }}
+</td>
 
 
 <td>
