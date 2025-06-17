@@ -15,12 +15,14 @@
         <div class="btn-group">
             {{-- <a href="{{route('add.user')}}" > --}}
 
-<button type="button" class="btn btn-primary">
+<button type="button" class="btn btn-primary" >
 
-    اضافة مقبرة جديدة
+    <a href="{{route('add.tomb')}}" style="color: white">
+    اضافة قبر جديد
+</a>
+
 
 </button>
-</a>
 
 
         </div>

@@ -96,12 +96,12 @@
             <a href="javascript:;" class="has-arrow">
                 <div class="parent-icon"><i class="bx bx-category"></i>
                 </div>
-                <div class="menu-title">الأخبار</div>
+                <div class="menu-title">الشخصيات</div>
             </a>
             <ul>
-                <li> <a href="{{route('all.news')}}"><i class='bx bx-radio-circle'></i>عرض الأخبار</a>
+                <li> <a href="{{route('all.news')}}"><i class='bx bx-radio-circle'></i>عرض الشخصيات</a>
                 </li>
-                <li> <a href="{{route('add.news')}}"><i class='bx bx-radio-circle'></i>إضافة الأخبار</a>
+                <li> <a href="{{route('add.news')}}"><i class='bx bx-radio-circle'></i>إضافة شخصية جديدة</a>
                 </li>
 
 

@@ -3,7 +3,7 @@
 
 <!--breadcrumb-->
 <div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-    <div class="breadcrumb-title pe-3">كل الأخبار</div>
+    <div class="breadcrumb-title pe-3">كل الشخصيات</div>
     <div class="ps-3">
         <nav aria-label="breadcrumb">
 
@@ -11,11 +11,13 @@
     </div>
     <div class="ms-auto">
         <div class="btn-group">
-            {{-- <a href="{{route('add.user')}}" > --}}
+
+            <a href="{{route('add.news')}}" >
 
 <button type="button" class="btn btn-primary">
 
-    اضافة خبر جديد
+
+  اضافة شخصية جديدة
 
 </button>
 </a>
@@ -51,7 +53,7 @@
 <tr>
 <td> {{ $key+1 }} </td>
 <td>{{ $item->title }}</td>
-<td>{{ $item->des }}</td>
+<td class="question-column text-wrap">{{ $item->des }}</td>
 
 
 

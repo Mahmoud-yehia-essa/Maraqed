@@ -4,7 +4,7 @@
 
 <!--breadcrumb-->
 <div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
-    <div class="breadcrumb-title pe-3">اضافة خبر جديد</div>
+    <div class="breadcrumb-title pe-3">اضافة شخصية جديدة</div>
 </div>
 <!--end breadcrumb-->
 <div class="container">
@@ -68,7 +68,7 @@
                             <div class="row">
                                 <div class="col-sm-3"></div>
                                 <div class="col-sm-9 text-secondary">
-                                    <input type="submit" class="btn btn-primary px-4" value="اضافة الخبر" />
+                                    <input type="submit" class="btn btn-primary px-4" value="اضافة شخصية جديدة" />
                                 </div>
                             </div>
                         </div>

@@ -11,11 +11,11 @@
     </div>
     <div class="ms-auto">
         <div class="btn-group">
-            {{-- <a href="{{route('add.user')}}" > --}}
+            <a href="{{route('add.user')}}" >
 
 <button type="button" class="btn btn-primary">
 
-    اضافة مستخدم جديد جديدة
+    اضافة مستخدم جديد
 
 </button>
 </a>
@@ -73,7 +73,7 @@
 <td>
     <img onclick="showImageModal(this.src)"
          class="rounded-circle img-fluid"
-         src="{{ (!empty($item->Photo) || $item->Photo == "non" ) ? url('users/'.$item->Photo):url('user.png') }}"
+         src="{{ (empty($item->Photo) || $item->Photo == 'non') ? url('user.png') : url('users/'.$item->Photo) }}"
          style="width: 50px; height:50px; border: 2px solid #0aa2dd; cursor: pointer;">
 </td>
 

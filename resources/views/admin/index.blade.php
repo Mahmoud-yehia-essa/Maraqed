@@ -126,7 +126,7 @@
         <div class="container my-4">
             <div class="row justify-content-center items-center">
                 <div class="col-8 text-center">
-                    <img src="https://www.belmasry.news/UploadCache/libfiles/3/3/600x338o/766.jpg"
+                    <img src="https://ar.lemaghreb.tn/media/k2/items/cache/a2e0180b16533f2859c3b10d5f5e509d_XL.jpg"
                          class="img-fluid rounded shadow border"
                          style="width: 80%; height: auto;"
                          alt="Cemetery Image">
