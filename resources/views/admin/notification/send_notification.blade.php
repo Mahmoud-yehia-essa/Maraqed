@@ -3,7 +3,13 @@
 <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
 <div class="col-lg-16">
     <div class="card">
+
+           <form action="{{ route('send.notification.store') }}" method="POST" enctype="multipart/form-data">
+                    @csrf
         <div class="card-body">
+
+
+
             <div class="row mb-3">
                 <div class="col-sm-3">
                     <h6 class="mb-0">عنوان الاشعار</h6>
@@ -41,6 +47,7 @@
 
 
         </div>
+           </form>
     </div>
 
 </div>

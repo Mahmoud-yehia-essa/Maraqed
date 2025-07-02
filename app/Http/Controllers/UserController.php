@@ -541,4 +541,47 @@ public function registerApi(Request $request) {
 
 
 
+
+
+
+     public function updateTokenApi(Request $request)
+    {
+
+
+
+        $user_id = $request->id;
+
+        $user = User::findOrFail($user_id);
+
+
+        $user->token = $request->token;
+
+
+        $user->save();
+
+
+
+
+
+        $token = "Non";
+
+        return response()->json([
+            'success' => true,
+            'message' => 'updated user successful',
+            'user' => $user, // Return all user data
+            'token' => $token
+        ], 200);
+
+
+
+
+
+
+
+    }
+
+
+
+
+
 }

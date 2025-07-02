@@ -76,6 +76,11 @@ Route::get('/setting/app/{id}',[AppVersionController::class,'getSettingApp']);
 
 
 
+Route::post('/update/token',[UserController::class,'updateTokenApi']);
+
+
+
+
 // addTombApi
 
 
