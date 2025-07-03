@@ -7,6 +7,7 @@ use App\Http\Controllers\TombController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\BlockController;
 use App\Http\Controllers\AppVersionController;
+use App\Http\Controllers\NotificationController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -77,6 +78,11 @@ Route::get('/setting/app/{id}',[AppVersionController::class,'getSettingApp']);
 
 
 Route::post('/update/token',[UserController::class,'updateTokenApi']);
+
+
+
+Route::post('/get/notification',[NotificationController::class,'getNotificationApiForUser']);
+
 
 
 

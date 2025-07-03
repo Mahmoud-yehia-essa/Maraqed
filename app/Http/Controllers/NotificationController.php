@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Models\Notification;
 use Illuminate\Http\Request;
 use App\Services\FirebaseNotificationService;
+use Carbon\Carbon;
+
 
 
 class NotificationController extends Controller
@@ -27,8 +31,53 @@ public function sendPush()
 return view('admin.notification.send_notification');
     }
 
+    /*
+
      public function sendNotificationStore(Request $request)
     {
+        $request->validate([
+            'title' => 'required|string',
+            'description' => 'required|string',
+
+
+
+
+        ], [
+            'title.required' => 'حقل العنوان مطلوب.',
+            'title.string' => 'يجب أن يكون العنوان  نصًا.',
+
+               'description.required' => 'حقل الوصف مطلوب.',
+            'description.string' => 'يجب أن يكون الوصف  نصًا.',
+
+        ]);
+
+
+
+            $user = User::latest()->get();
+
+
+        foreach($user as $user)
+        {
+
+          $tokenArray[] = $user->token;
+
+
+          Notification::insert([
+
+            'user_id'=>$user->id,
+            'title'=>$request->title,
+
+            'des'=>$request->description,
+            "created_at" => Carbon::now(),
+
+
+
+
+          ]);
+        }
+
+
+        //Please chatGPT i want here to insertt for all tokens in tokenArray in code below please
 
    $token = 'ckmYSOB8Q7-MMlIf9dzXhb:APA91bFFRW3JwlbuwIcac5v-tn4h49V0IVQLG05yxA6i1syO7fJemn_nn7QTvQRvs00BQkH4fCC0Rk00pGajlhgGwt1wesW6SoQ3rxrbrkc7SHfs0_w4ufk'; // Get this from DB or user
     $title = $request->title;
@@ -41,12 +90,167 @@ return view('admin.notification.send_notification');
     $response = (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status);
 
 
-return $request;
+// return $request;
+
+
+
+   $notification = array(
+            'message' => 'تم ارسال الاشعار',
+            'alert-type' => 'success'
+        );
+        return redirect()->route('all.notification')->with($notification);
     }
+
+
+
+*/
+
+
+
+
+    ////End Notificaiton function
+
+
+    public function sendNotificationStore(Request $request)
+{
+    $request->validate([
+        'title' => 'required|string',
+        'description' => 'required|string',
+    ], [
+        'title.required' => 'حقل العنوان مطلوب.',
+        'title.string' => 'يجب أن يكون العنوان نصًا.',
+        'description.required' => 'حقل الوصف مطلوب.',
+        'description.string' => 'يجب أن يكون الوصف نصًا.',
+    ]);
+
+    $users = User::latest()->get();
+
+    $tokenArray = []; // Initialize the array
+
+    foreach ($users as $user) {
+        if ($user->token) {
+            $tokenArray[] = $user->token;
+
+            Notification::insert([
+                'user_id' => $user->id,
+                'title' => $request->title,
+                'des' => $request->description,
+                'created_at' => Carbon::now(),
+            ]);
+        }
+    }
+
+    // إعداد بيانات الإشعار
+    $title = $request->title;
+    $body = ""; // إذا كنت لا تريد محتوى في الإشعار
+    $postId = '123';
+    $status = 'active';
+
+    // إرسال الإشعار لكل توكن في المصفوفة
+    foreach ($tokenArray as $token) {
+        (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status);
+    }
+
+    $notification = array(
+        'message' => 'تم إرسال الإشعار بنجاح لجميع المستخدمين.',
+        'alert-type' => 'success'
+    );
+
+    return redirect()->route('all.notification')->with($notification);
+}
+
+
+
+
+
+
+
+
+
+     public function deleteNotification($id){
+
+
+        // $notification = User::findOrFail($id);
+
+
+
+
+
+
+
+
+
+
+        Notification::findOrFail($id)->delete();
+        $notification = array(
+            'message' => 'تم الحذف',
+            'alert-type' => 'success'
+        );
+        return redirect()->route('all.notification')->with($notification);
+
+        // return redirect()->back()->with($notification);
+    }// End Method
 
 
     public function alldNotification()
     {
-return view('admin.notification.all_notification');
+        $notification = Notification::latest()->get();
+
+return view('admin.notification.all_notification',compact('notification'));
     }
+
+
+
+    // getNotificationApiForUser
+
+
+
+    /*
+     public function getNotificationApiForUser(Request $request)
+    {
+
+
+
+
+
+        $user_id = $request->id;
+
+        $notification = Notification::where("user_id",$user_id)->where('user_view','no')->get();
+
+            return response()->json($notification);
+
+
+
+
+
+
+
+    }
+            */
+
+
+public function getNotificationApiForUser(Request $request)
+{
+    $user_id = $request->id;
+
+    $notifications = Notification::where("user_id", $user_id)
+        ->where('user_view', 'no')
+        ->get();
+
+    // تعديل كل عنصر لإضافة created_at بصيغة "منذ ساعة"
+    $formatted = $notifications->map(function ($item) {
+        return [
+            'id' => $item->id,
+            'user_id' => $item->user_id,
+            'title' => $item->title,
+            'des' => $item->des,
+            'user_view' => $item->user_view,
+            'date' => $item->date,
+            'created_at' => Carbon::parse($item->created_at)->diffForHumans(), // التنسيق هنا
+        ];
+    });
+
+    return response()->json($formatted);
+}
+
 }

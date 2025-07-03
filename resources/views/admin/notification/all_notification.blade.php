@@ -22,24 +22,49 @@
 <tr>
 <th>الرقم</th>
 <th>العنوان</th>
-<th> الوصف</th>
+{{-- <th> الوصف</th> --}}
+<th> تم الارسال الى</th>
+<th>وقت الإرسال</th>
+
+<th>الحالة</th>
+
+
 <th>الاجراء</th>
 </tr>
 </thead>
 <tbody>
-{{-- @foreach($category as $key => $item)
+@foreach($notification as $key => $item)
 <tr>
 <td> {{ $key+1 }} </td>
-<td>{{ $item->category_name }}</td>
-<td> <img src="{{ asset($item->category_photo) }}" style="width: 70px; height:40px;" >  </td>
+<td>{{ $item->title }}</td>
+{{-- <td>{{ $item->des }}</td> --}}
+<td>{{ $item->user->Name }}</td>
+<td>{{ Carbon\Carbon::parse($item->created_at)->diffForHumans() }}</td>
 
 <td>
-<a href="{{route('edit.category',$item->id)}}" class="btn btn-info">تعديل</a>
-<a href="{{ route('delete.category',$item->id) }}" class="btn btn-danger" id="delete" >حذف</a>
+    @if ($item->user_view == 'no')
+
+
+<span class="badge  bg-dark">
+   لم يتم المشاهدة
+</span>
+    @else
+
+    <span class="badge  bg-success">
+   تمت المشاهدة
+</span>
+
+
+    @endif
+</td>
+
+
+<td>
+<a href="{{ route('delete.notification',$item->id) }}" class="btn btn-danger" id="delete" >حذف</a>
 
 </td>
 </tr>
-@endforeach --}}
+@endforeach
 
 
 </tbody>
@@ -47,8 +72,12 @@
 <tr>
   <th>الرقم</th>
 <th>العنوان</th>
-<th> الوصف</th>
-<th>الاجراء</th>
+{{-- <th> الوصف</th> --}}
+<th> تم الارسال الى</th>
+<th>وقت الإرسال</th>
+
+<th>الحالة</th>
+
 </tr>
 </tfoot>
 </table>

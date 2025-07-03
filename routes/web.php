@@ -94,7 +94,10 @@ Route::controller(NotificationController::class)->middleware(['checkUserRole','a
         Route::post('/add/notification', 'sendNotificationStore')->name('send.notification.store');
 
     Route::get('/all/notification', 'alldNotification')->name('all.notification');
-    Route::get('/test-notification', 'sendPush')->name('all.notification');
+    Route::get('/test-notification', 'sendPush')->name('send.push');
+
+
+        Route::get('/notification/delete/{id}', 'deleteNotification')->name('delete.notification');
 
 
 

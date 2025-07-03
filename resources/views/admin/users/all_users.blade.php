@@ -42,6 +42,9 @@
 
 <th> الصورة </th>
 
+<th> الاشعارات </th>
+
+
 <th>الاجراء</th>
 
 
@@ -76,7 +79,18 @@
          src="{{ (empty($item->Photo) || $item->Photo == 'non') ? url('user.png') : url('users/'.$item->Photo) }}"
          style="width: 50px; height:50px; border: 2px solid #0aa2dd; cursor: pointer;">
 </td>
+<td dir="ltr">
+   @if ($item->token != "")
+<span class="badge  bg-success">
+     مفعلة
+</span>
+   @else
+<span class="badge  bg-danger">
+    غير مفعلة
+</span>
+   @endif
 
+</td>
 <td>
     @if($item->status == 'active')
     <a href="{{ route('inactive.user', $item->id) }}" class="btn btn-primary" title="مفعل">
@@ -108,6 +122,7 @@
     <th>الهاتف</th>
 
     <th> الصورة </th>
+<th> الاشعارات </th>
 
     <th>الاجراء</th>
 </tr>

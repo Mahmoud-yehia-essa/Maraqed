@@ -549,6 +549,8 @@ public function registerApi(Request $request) {
 
 
 
+
+
         $user_id = $request->id;
 
         $user = User::findOrFail($user_id);

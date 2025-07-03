@@ -15,7 +15,9 @@
                     <h6 class="mb-0">عنوان الاشعار</h6>
                 </div>
                 <div class="col-sm-9 text-secondary">
-                    <input type="text" class="form-control" name="title">
+                    <input type="text" class="form-control" name="title" value="{{ old('title') }}">
+                 @error('title') <span class="text-danger">{{ $message }}</span> @enderror
+
                 </div>
             </div>
 
@@ -25,6 +27,8 @@
                 </div>
                 <div class="col-sm-9 text-secondary">
                     <textarea id="elm1" name="description"></textarea>
+                    @error('description') <span class="text-danger">{{ $message }}</span> @enderror
+
 
                 </div>
             </div>
