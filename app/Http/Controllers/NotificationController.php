@@ -201,6 +201,49 @@ return view('admin.notification.all_notification',compact('notification'));
 
 
 
+    // UpdateNotificationUserView
+
+
+
+
+     public function UpdateNotificationUserView(Request $request)
+    {
+
+
+
+
+        $notification_id = $request->id;
+
+       $Notification_user_view = $request->user_view;
+
+
+        $notification = Notification::findOrFail($notification_id);
+
+
+        $notification->user_view = $Notification_user_view;
+
+
+        $notification->save();
+
+
+
+
+
+
+
+        return response()->json([
+            'success' => true,
+        ], 200);
+
+
+
+
+
+
+
+    }
+
+
     // getNotificationApiForUser
 
 
@@ -233,9 +276,15 @@ public function getNotificationApiForUser(Request $request)
 {
     $user_id = $request->id;
 
-    $notifications = Notification::where("user_id", $user_id)
-        ->where('user_view', 'no')
-        ->get();
+    // $notifications = Notification::where("user_id", $user_id)
+    //     ->where('user_view', 'no')
+    //     ->get();
+
+
+
+        $notifications = Notification::where("user_id", $user_id)->get();
+
+
 
     // تعديل كل عنصر لإضافة created_at بصيغة "منذ ساعة"
     $formatted = $notifications->map(function ($item) {

@@ -83,6 +83,7 @@ Route::post('/update/token',[UserController::class,'updateTokenApi']);
 
 Route::post('/get/notification',[NotificationController::class,'getNotificationApiForUser']);
 
+Route::post('/update/notification/userView',[NotificationController::class,'UpdateNotificationUserView']);
 
 
 
