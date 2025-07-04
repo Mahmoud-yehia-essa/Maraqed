@@ -46,7 +46,7 @@
 
 
 <span class="badge  bg-dark">
-   لم يتم المشاهدة
+   لم تتم المشاهدة
 </span>
     @else
 
