@@ -43,18 +43,11 @@
 
 <td>
     @if ($item->user_view == 'no')
-
-
-<span class="badge  bg-dark">
-   لم تتم المشاهدة
-</span>
+        <span class="badge bg-dark">لم تتم المشاهدة</span>
+    @elseif ($item->user_view == 'yes')
+        <span class="badge bg-success">تمت المشاهدة</span>
     @else
-
-    <span class="badge  bg-success">
-   تمت المشاهدة
-</span>
-
-
+        <span class="badge bg-danger">تم الحذف</span>
     @endif
 </td>
 

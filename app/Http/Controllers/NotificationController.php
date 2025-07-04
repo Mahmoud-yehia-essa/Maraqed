@@ -282,7 +282,7 @@ public function getNotificationApiForUser(Request $request)
 
 
 
-        $notifications = Notification::where("user_id", $user_id)->get();
+        $notifications = Notification::where("user_id", $user_id)->latest()->get();
 
 
 
