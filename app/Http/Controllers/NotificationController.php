@@ -139,7 +139,7 @@ $modifiedDescription = "";
             $filenamePhoto = date('YmdHi') . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
             $file->move(public_path('notification'), $filenamePhoto);
 
-$imagePath = 'http://localhost:8888/notification/'.$filenamePhoto;
+$imagePath = 'https://maraqed.com/admin/public/notification/'.$filenamePhoto;
 
             // Create the image HTML tag
 $imageHtml = '<img src="' . $imagePath . '" alt="Notification Image" style="max-width: 100%; height: auto; display: block; margin-bottom: 10px;"><br>';
