@@ -90,7 +90,19 @@
   </div>
 </div>
 
-<!-- JavaScript to handle modal + responsive video -->
+<!-- Optional styling (if you prefer CSS over JS for image control) -->
+<style>
+    #notificationDescription img {
+        max-width: 100%;
+        height: auto;
+        max-height: 400px;
+        object-fit: contain;
+        display: block;
+        margin-bottom: 10px;
+    }
+</style>
+
+<!-- JavaScript to handle modal, responsive video, and medium image size -->
 <script>
     document.addEventListener("DOMContentLoaded", function () {
         const buttons = document.querySelectorAll('.showNotificationBtn');
@@ -105,10 +117,9 @@
                 document.getElementById('notificationModalLabel').innerText = title;
                 container.innerHTML = description;
 
-                // Wrap all iframes with Bootstrap responsive ratio
+                // Wrap iframes with Bootstrap 5 responsive video container
                 const iframes = container.querySelectorAll('iframe');
                 iframes.forEach(iframe => {
-                    // If not already wrapped
                     if (!iframe.parentElement.classList.contains('ratio')) {
                         const wrapper = document.createElement('div');
                         wrapper.className = 'ratio ratio-16x9';
@@ -117,13 +128,24 @@
                     }
                 });
 
+                // Resize images to medium height
+                const images = container.querySelectorAll('img');
+                images.forEach(img => {
+                    img.style.maxWidth = '100%';
+                    img.style.height = 'auto';
+                    img.style.maxHeight = '400px';
+                    img.style.objectFit = 'contain';
+                    img.style.display = 'block';
+                    img.style.marginBottom = '10px';
+                });
+
                 modal.show();
             });
         });
     });
 </script>
 
-<!-- Bootstrap JS (if not already included in your master layout) -->
+<!-- Include Bootstrap JS if not already present in your layout -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
 @endsection
