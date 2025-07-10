@@ -126,16 +126,9 @@ return view('admin.notification.send_notification',compact('users'));
         'description.string' => 'يجب أن يكون الوصف نصًا.',
     ]);
 
-
-    if($request->user_select == "all")
-    {
-
-    $users = User::latest()->get();
-
-
-
-        $filenamePhoto = "";
 $modifiedDescription = "";
+
+  $filenamePhoto = "";
         if ($request->file('Photo')) {
             // $file = $request->file('photo');
             // $filename = date('YmdHi').$file->getClientOriginalName();
@@ -160,6 +153,15 @@ $modifiedDescription = $imageHtml . $request->description;
 
             $modifiedDescription = $request->description;
         }
+
+    if($request->user_select == "all")
+    {
+
+    $users = User::latest()->get();
+
+
+
+      
 
 
     $tokenArray = []; // Initialize the array
