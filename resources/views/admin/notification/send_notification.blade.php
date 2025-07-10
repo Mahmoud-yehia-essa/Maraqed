@@ -21,6 +21,26 @@
                 </div>
             </div>
 
+                 <!-- Profile Picture -->
+                            <div class="row mb-3">
+                                <div class="col-sm-3">
+                                    <h6 class="mb-0">الصورة</h6>
+                                </div>
+                                <div class="col-sm-9 text-secondary">
+                                    <input name="Photo" type="file" id="image" class="form-control" />
+                                    @error('Photo') <span class="text-danger">{{ $message }}</span> @enderror
+                                </div>
+                            </div>
+
+                            <!-- Profile Picture Preview -->
+                            <div class="row mb-3">
+                                <div class="col-sm-3"></div>
+                                <div class="col-sm-9 text-secondary">
+                                    <img id="showImage" src="{{ url('no_image.jpg') }}" alt="Admin" width="110">
+                                </div>
+                            </div>
+
+
             <div class="row mb-3">
                 <div class="col-sm-3">
                     <h6 class="mb-0">الوصف</h6>
@@ -34,7 +54,19 @@
             </div>
 
 
-
+<div class="row mb-3">
+    <div class="col-sm-3">
+        <h6 class="mb-0">ارسال الاشعار الى</h6>
+    </div>
+    <div class="col-sm-9 text-secondary">
+        <select name="user_select" class="form-select" aria-label="Default select example">
+            <option selected value="all">الكل</option>
+            @foreach ($users as $user)
+                <option value="{{ $user->id }}">{{ $user->Name }}</option>
+            @endforeach
+        </select>
+    </div>
+</div>
 
 
 
@@ -56,6 +88,17 @@
 
 </div>
 
+<script type="text/javascript">
+    $(document).ready(function(){
+        $('#image').change(function(e){
+            var reader = new FileReader();
+            reader.onload = function(e){
+                $('#showImage').attr('src',e.target.result);
+            }
+            reader.readAsDataURL(e.target.files['0']);
+        });
+    });
+</script>
 
 
 @endsection

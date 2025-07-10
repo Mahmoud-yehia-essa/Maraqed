@@ -28,7 +28,10 @@ public function sendPush()
 
     public function sendNotification()
     {
-return view('admin.notification.send_notification');
+
+$users = User::latest()->where('token', '!=', '')->get();
+
+return view('admin.notification.send_notification',compact('users'));
     }
 
     /*
@@ -123,7 +126,41 @@ return view('admin.notification.send_notification');
         'description.string' => 'يجب أن يكون الوصف نصًا.',
     ]);
 
+
+    if($request->user_select == "all")
+    {
+
     $users = User::latest()->get();
+
+
+
+        $filenamePhoto = "";
+$modifiedDescription = "";
+        if ($request->file('Photo')) {
+            // $file = $request->file('photo');
+            // $filename = date('YmdHi').$file->getClientOriginalName();
+            // $file->move(public_path('upload/user_images'),$filename);
+
+
+            $file = $request->file('Photo');
+            $filenamePhoto = date('YmdHi') . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+            $file->move(public_path('notification'), $filenamePhoto);
+
+$imagePath = 'http://localhost:8888/notification/'.$filenamePhoto;
+
+            // Create the image HTML tag
+$imageHtml = '<img src="' . $imagePath . '" alt="Notification Image" style="max-width: 100%; height: auto; display: block; margin-bottom: 10px;"><br>';
+
+// Prepend the image to the description
+$modifiedDescription = $imageHtml . $request->description;
+
+        }
+        else
+        {
+
+            $modifiedDescription = $request->description;
+        }
+
 
     $tokenArray = []; // Initialize the array
 
@@ -134,12 +171,27 @@ return view('admin.notification.send_notification');
             Notification::insert([
                 'user_id' => $user->id,
                 'title' => $request->title,
-                'des' => $request->description,
+                'des' => $modifiedDescription,
                 'created_at' => Carbon::now(),
             ]);
         }
     }
 
+    }
+    else
+    {
+        $userId = $request->user_select;
+        $user = User::find($userId);
+
+        $tokenArray[] = $user->token;
+            Notification::insert([
+                'user_id' => $userId,
+                'title' => $request->title,
+                'des' => $modifiedDescription,
+                'created_at' => Carbon::now(),
+            ]);
+
+    }
     // إعداد بيانات الإشعار
     $title = $request->title;
     $body = ""; // إذا كنت لا تريد محتوى في الإشعار
