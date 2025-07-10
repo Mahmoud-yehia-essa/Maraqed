@@ -142,7 +142,7 @@ $modifiedDescription = "";
 $imagePath = 'https://maraqed.com/admin/public/notification/'.$filenamePhoto;
 
             // Create the image HTML tag
-$imageHtml = '<img src="' . $imagePath . '" alt="Notification Image" style="max-width: 100%; height: auto; display: block; margin-bottom: 10px;"><br>';
+$imageHtml = '<img src="' . $imagePath . '" alt="Notification Image" style="max-width: 100%; height: auto; display: block; margin-bottom: 10px;">';
 
 // Prepend the image to the description
 $modifiedDescription = $imageHtml . $request->description;
