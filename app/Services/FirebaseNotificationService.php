@@ -6,10 +6,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Firebase\JWT\JWT;
 
-
 class FirebaseNotificationService
 {
-    protected $projectId = 'maraqed-7ca0f'; // e.g., wiselookfinal
+    protected $projectId = 'maraqed-7ca0f'; // Your Firebase project ID
 
     public function sendNotification($deviceToken, $title, $body, $postId, $status)
     {
@@ -19,12 +18,34 @@ class FirebaseNotificationService
                 'notification' => [
                     'title' => $title,
                     'body'  => $body,
+                    'sound' => 'default', // 🔔 Enable sound
                 ],
                 'data' => [
                     'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
                     'title' => $postId,
                     'status' => $status,
                     'body' => $body,
+                ],
+                'apns' => [
+                    'headers' => [
+                        'apns-priority' => '10',
+                    ],
+                    'payload' => [
+                        'aps' => [
+                            'sound' => 'default',
+                            'badge' => 1,
+                            'alert' => [
+                                'title' => $title,
+                                'body' => $body,
+                            ],
+                        ],
+                    ],
+                ],
+                'android' => [
+                    'priority' => 'high',
+                    'notification' => [
+                        'sound' => 'default',
+                    ],
                 ],
             ],
         ];
@@ -43,7 +64,6 @@ class FirebaseNotificationService
 
         $credentials = json_decode(file_get_contents($jsonKey), true);
 
-        $jwt = new \Firebase\JWT\JWT;
         $now = time();
         $expires = $now + 3600;
 
@@ -57,7 +77,7 @@ class FirebaseNotificationService
 
         $privateKey = $credentials['private_key'];
 
-        $jwtAssertion = $jwt::encode($payload, $privateKey, 'RS256');
+        $jwtAssertion = JWT::encode($payload, $privateKey, 'RS256');
 
         $response = Http::asForm()->post($credentials['token_uri'], [
             'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
