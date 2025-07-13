@@ -5,11 +5,6 @@ namespace App\Services;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Firebase\JWT\JWT;
-use Illuminate\Support\Facades\Log;
-
-
-
-
 
 
 class FirebaseNotificationService
@@ -18,16 +13,12 @@ class FirebaseNotificationService
 
     public function sendNotification($deviceToken, $title, $body, $postId, $status)
     {
-
         $message = [
             'message' => [
                 'token' => $deviceToken,
                 'notification' => [
                     'title' => $title,
                     'body'  => $body,
-                     'sound' => "default",
-                    'badge'=> 1,
-
                 ],
                 'data' => [
                     'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
@@ -37,43 +28,6 @@ class FirebaseNotificationService
                 ],
             ],
         ];
-
-
-//         $message = [
-//     'message' => [
-//         'token' => $deviceToken,
-//         'notification' => [
-//             'title' => $title,
-//             'body'  => $body,
-//             'sound' => 'default', // 🔔 iOS sound
-//             'badge' => 1,         // 🔴 iOS badge
-//         ],
-//         'data' => [
-//             'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
-//             'title' => $postId,
-//             'status' => $status,
-//             'body' => $body,
-//         ],
-//         'android' => [
-//             'priority' => 'high',
-//         ],
-//         'apns' => [
-//             'headers' => [
-//                 'apns-priority' => '10',
-//             ],
-//             'payload' => [
-//                 'aps' => [
-//                     'sound' => 'default',
-//                     'badge' => 1,
-//                     'alert' => [
-//                         'title' => $title,
-//                         'body' => $body,
-//                     ],
-//                 ],
-//             ],
-//         ],
-//     ],
-// ];
 
         $accessToken = $this->getAccessToken();
 
@@ -113,72 +67,3 @@ class FirebaseNotificationService
         return $response->json()['access_token'];
     }
 }
-
-
-
-
-
-/*
-class FirebaseNotificationService
-{
-
-    public function sendNotification(
-        $token,
-        $title,
-        $body,
-        $postId = null,
-        $status = null,
-        $sound = 'default',
-        $badge = 1
-    ) {
-        $serverKey = config('firebase.server_key');
-        $url = 'https://fcm.googleapis.com/fcm/send';
-
-        $notification = [
-            'title' => $title,
-            'body' => $body,
-            'sound' => $sound,
-            'badge' => $badge,
-        ];
-
-        $data = [
-            'postId' => $postId,
-            'status' => $status,
-        ];
-
-        $payload = [
-            'to' => $token,
-            'notification' => $notification, // This makes it visible on iOS
-            'data' => $data,                 // Optional payload data
-            'priority' => 'high',
-        ];
-
-        $headers = [
-            'Authorization: key=' . $serverKey,
-            'Content-Type: application/json',
-        ];
-
-        $ch = curl_init();
-
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-
-        $response = curl_exec($ch);
-
-        if ($response === false) {
-            Log::error('FCM Send Error: ' . curl_error($ch));
-        } else {
-            Log::info('FCM Send Success: ' . $response);
-        }
-
-        curl_close($ch);
-
-        return $response;
-    }
-}
-    */
-
