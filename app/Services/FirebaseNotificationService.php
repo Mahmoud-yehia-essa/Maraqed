@@ -14,13 +14,15 @@ class FirebaseNotificationService
 
     public function sendNotification($deviceToken, $title, $body, $postId, $status)
     {
+
+        /*
         $message = [
             'message' => [
                 'token' => $deviceToken,
                 'notification' => [
                     'title' => $title,
                     'body'  => $body,
-
+                    'sound' => 'default', // 🔔 Enable sound
 
                 ],
                 'data' => [
@@ -31,6 +33,45 @@ class FirebaseNotificationService
                 ],
             ],
         ];
+        */
+
+        $message = [
+    'message' => [
+        'token' => $deviceToken,
+        'notification' => [
+            'title' => $title,
+            'body'  => $body,
+        ],
+        'data' => [
+            'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+            'title' => $postId,
+            'status' => $status,
+            'body' => $body,
+        ],
+        'apns' => [
+            'headers' => [
+                'apns-priority' => '10',
+            ],
+            'payload' => [
+                'aps' => [
+                    'alert' => [
+                        'title' => $title,
+                        'body' => $body,
+                    ],
+                    'sound' => 'default',
+                    'badge' => 1,
+                ],
+            ],
+        ],
+        'android' => [
+            'priority' => 'high',
+            'notification' => [
+                'sound' => 'default',
+            ],
+        ],
+    ],
+];
+
 
         $accessToken = $this->getAccessToken();
 
