@@ -18,7 +18,7 @@ class FirebaseNotificationService
 
     public function sendNotification($deviceToken, $title, $body, $postId, $status)
     {
-        /*
+
         $message = [
             'message' => [
                 'token' => $deviceToken,
@@ -37,43 +37,43 @@ class FirebaseNotificationService
                 ],
             ],
         ];
-        */
 
-        $message = [
-    'message' => [
-        'token' => $deviceToken,
-        'notification' => [
-            'title' => $title,
-            'body'  => $body,
-            'sound' => 'default', // 🔔 iOS sound
-            'badge' => 1,         // 🔴 iOS badge
-        ],
-        'data' => [
-            'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
-            'title' => $postId,
-            'status' => $status,
-            'body' => $body,
-        ],
-        'android' => [
-            'priority' => 'high',
-        ],
-        'apns' => [
-            'headers' => [
-                'apns-priority' => '10',
-            ],
-            'payload' => [
-                'aps' => [
-                    'sound' => 'default',
-                    'badge' => 1,
-                    'alert' => [
-                        'title' => $title,
-                        'body' => $body,
-                    ],
-                ],
-            ],
-        ],
-    ],
-];
+
+//         $message = [
+//     'message' => [
+//         'token' => $deviceToken,
+//         'notification' => [
+//             'title' => $title,
+//             'body'  => $body,
+//             'sound' => 'default', // 🔔 iOS sound
+//             'badge' => 1,         // 🔴 iOS badge
+//         ],
+//         'data' => [
+//             'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+//             'title' => $postId,
+//             'status' => $status,
+//             'body' => $body,
+//         ],
+//         'android' => [
+//             'priority' => 'high',
+//         ],
+//         'apns' => [
+//             'headers' => [
+//                 'apns-priority' => '10',
+//             ],
+//             'payload' => [
+//                 'aps' => [
+//                     'sound' => 'default',
+//                     'badge' => 1,
+//                     'alert' => [
+//                         'title' => $title,
+//                         'body' => $body,
+//                     ],
+//                 ],
+//             ],
+//         ],
+//     ],
+// ];
 
         $accessToken = $this->getAccessToken();
 
