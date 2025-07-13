@@ -12,7 +12,7 @@ class FirebaseNotificationService
 {
     protected $projectId = 'maraqed-7ca0f'; // e.g., wiselookfinal
 
-    public function sendNotification($deviceToken, $title, $body, $postId, $status)
+    public function sendNotification($deviceToken, $title, $body, $postId, $status,$getNotificationsByUserCount)
     {
 
         /*
@@ -59,7 +59,7 @@ class FirebaseNotificationService
                         'body' => $body,
                     ],
                     'sound' => 'default',
-                    'badge' => 1,
+                    'badge' => $getNotificationsByUserCount,
                 ],
             ],
         ],

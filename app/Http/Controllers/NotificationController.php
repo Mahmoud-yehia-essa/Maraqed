@@ -161,14 +161,18 @@ $modifiedDescription = $imageHtml . $request->description;
 
 
 
-      
+
 
 
     $tokenArray = []; // Initialize the array
 
+    $usersIds = [];
+
     foreach ($users as $user) {
         if ($user->token) {
             $tokenArray[] = $user->token;
+            $usersIds[] = $user->id;
+
 
             Notification::insert([
                 'user_id' => $user->id,
@@ -176,6 +180,7 @@ $modifiedDescription = $imageHtml . $request->description;
                 'des' => $modifiedDescription,
                 'created_at' => Carbon::now(),
             ]);
+
         }
     }
 
@@ -184,6 +189,8 @@ $modifiedDescription = $imageHtml . $request->description;
     {
         $userId = $request->user_select;
         $user = User::find($userId);
+        $usersIds[] = $userId;
+
 
         $tokenArray[] = $user->token;
             Notification::insert([
@@ -201,8 +208,18 @@ $modifiedDescription = $imageHtml . $request->description;
     $status = 'active';
 
     // إرسال الإشعار لكل توكن في المصفوفة
-    foreach ($tokenArray as $token) {
-        (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status);
+    // foreach ($tokenArray as $token) {
+    foreach ($tokenArray as $index => $token) {
+
+            $userId = $usersIds[$index] ?? null;
+
+            $getNotificationsByUserCount = Notification::where('user_id',$userId)->where('user_view','no')->count();
+
+
+
+
+        //i want to print here every usersIds in array
+        (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status,$getNotificationsByUserCount);
     }
 
     $notification = array(
