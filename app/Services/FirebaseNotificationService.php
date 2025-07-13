@@ -67,6 +67,8 @@ class FirebaseNotificationService
             'priority' => 'high',
             'notification' => [
                 'sound' => 'default',
+                'channel_id' => 'high_importance_channel', // ✔️ Must match Flutter
+
             ],
         ],
     ],
