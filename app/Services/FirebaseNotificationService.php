@@ -59,7 +59,7 @@ class FirebaseNotificationService
                         'body' => $body,
                     ],
                     'sound' => 'default',
-                    'badge' => 1,
+                    'badge' => 2,
                 ],
             ],
         ],
