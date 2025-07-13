@@ -9,20 +9,119 @@ use Illuminate\Support\Facades\Log;
 
 
 
+
+
+
 class FirebaseNotificationService
 {
-    /**
-     * Send a push notification via FCM
-     *
-     * @param string $token     The target device FCM token
-     * @param string $title     Notification title
-     * @param string $body      Notification body
-     * @param string|null $postId Optional custom data
-     * @param string|null $status Optional custom data
-     * @param string $sound     Notification sound (default: 'default')
-     * @param int $badge        iOS badge count (default: 1)
-     * @return mixed
-     */
+    protected $projectId = 'maraqed-7ca0f'; // e.g., wiselookfinal
+
+    public function sendNotification($deviceToken, $title, $body, $postId, $status)
+    {
+        /*
+        $message = [
+            'message' => [
+                'token' => $deviceToken,
+                'notification' => [
+                    'title' => $title,
+                    'body'  => $body,
+                     'sound' => "default",
+                    'badge'=> 1,
+
+                ],
+                'data' => [
+                    'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+                    'title' => $postId,
+                    'status' => $status,
+                    'body' => $body,
+                ],
+            ],
+        ];
+        */
+
+        $message = [
+    'message' => [
+        'token' => $deviceToken,
+        'notification' => [
+            'title' => $title,
+            'body'  => $body,
+            'sound' => 'default', // 🔔 iOS sound
+            'badge' => 1,         // 🔴 iOS badge
+        ],
+        'data' => [
+            'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+            'title' => $postId,
+            'status' => $status,
+            'body' => $body,
+        ],
+        'android' => [
+            'priority' => 'high',
+        ],
+        'apns' => [
+            'headers' => [
+                'apns-priority' => '10',
+            ],
+            'payload' => [
+                'aps' => [
+                    'sound' => 'default',
+                    'badge' => 1,
+                    'alert' => [
+                        'title' => $title,
+                        'body' => $body,
+                    ],
+                ],
+            ],
+        ],
+    ],
+];
+
+        $accessToken = $this->getAccessToken();
+
+        $response = Http::withToken($accessToken)
+            ->post("https://fcm.googleapis.com/v1/projects/{$this->projectId}/messages:send", $message);
+
+        return $response->json();
+    }
+
+    private function getAccessToken()
+    {
+        $jsonKey = Storage::path('firebase/firebase-credentials.json');
+
+        $credentials = json_decode(file_get_contents($jsonKey), true);
+
+        $jwt = new \Firebase\JWT\JWT;
+        $now = time();
+        $expires = $now + 3600;
+
+        $payload = [
+            'iss' => $credentials['client_email'],
+            'scope' => 'https://www.googleapis.com/auth/firebase.messaging',
+            'aud' => $credentials['token_uri'],
+            'iat' => $now,
+            'exp' => $expires,
+        ];
+
+        $privateKey = $credentials['private_key'];
+
+        $jwtAssertion = $jwt::encode($payload, $privateKey, 'RS256');
+
+        $response = Http::asForm()->post($credentials['token_uri'], [
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            'assertion' => $jwtAssertion,
+        ]);
+
+        return $response->json()['access_token'];
+    }
+}
+
+
+
+
+
+/*
+class FirebaseNotificationService
+{
+
     public function sendNotification(
         $token,
         $title,
@@ -81,67 +180,5 @@ class FirebaseNotificationService
         return $response;
     }
 }
-/*
-class FirebaseNotificationService
-{
-    protected $projectId = 'maraqed-7ca0f'; // e.g., wiselookfinal
-
-    public function sendNotification($deviceToken, $title, $body, $postId, $status)
-    {
-        $message = [
-            'message' => [
-                'token' => $deviceToken,
-                'notification' => [
-                    'title' => $title,
-                    'body'  => $body,
-                ],
-                'data' => [
-                    'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
-                    'title' => $postId,
-                    'status' => $status,
-                    'body' => $body,
-                ],
-            ],
-        ];
-
-        $accessToken = $this->getAccessToken();
-
-        $response = Http::withToken($accessToken)
-            ->post("https://fcm.googleapis.com/v1/projects/{$this->projectId}/messages:send", $message);
-
-        return $response->json();
-    }
-
-    private function getAccessToken()
-    {
-        $jsonKey = Storage::path('firebase/firebase-credentials.json');
-
-        $credentials = json_decode(file_get_contents($jsonKey), true);
-
-        $jwt = new \Firebase\JWT\JWT;
-        $now = time();
-        $expires = $now + 3600;
-
-        $payload = [
-            'iss' => $credentials['client_email'],
-            'scope' => 'https://www.googleapis.com/auth/firebase.messaging',
-            'aud' => $credentials['token_uri'],
-            'iat' => $now,
-            'exp' => $expires,
-        ];
-
-        $privateKey = $credentials['private_key'];
-
-        $jwtAssertion = $jwt::encode($payload, $privateKey, 'RS256');
-
-        $response = Http::asForm()->post($credentials['token_uri'], [
-            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            'assertion' => $jwtAssertion,
-        ]);
-
-        return $response->json()['access_token'];
-    }
-}
     */
-
 
