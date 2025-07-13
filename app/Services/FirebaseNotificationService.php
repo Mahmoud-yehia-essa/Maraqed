@@ -20,7 +20,7 @@ class FirebaseNotificationService
                 'notification' => [
                     'title' => $title,
                     'body'  => $body,
-                    'sound' => 'default', // 🔔 Enable sound
+
 
                 ],
                 'data' => [
