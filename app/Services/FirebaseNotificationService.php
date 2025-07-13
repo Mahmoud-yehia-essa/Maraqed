@@ -20,6 +20,8 @@ class FirebaseNotificationService
                 'notification' => [
                     'title' => $title,
                     'body'  => $body,
+                    'sound' => 'default', // 🔔 Enable sound
+
                 ],
                 'data' => [
                     'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
