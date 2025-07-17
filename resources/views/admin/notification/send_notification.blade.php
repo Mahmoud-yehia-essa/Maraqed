@@ -59,14 +59,34 @@
         <h6 class="mb-0">ارسال الاشعار الى</h6>
     </div>
     <div class="col-sm-9 text-secondary">
-        <select name="user_select" class="form-select" aria-label="Default select example">
+        {{-- <select name="user_select" class="form-select" aria-label="Default select example">
             <option selected value="all">الكل</option>
             @foreach ($users as $user)
                 <option value="{{ $user->id }}">{{ $user->Name }}</option>
             @endforeach
-        </select>
+        </select> --}}
+
+        		<select class="form-select select2-hidden-accessible" name="user_select[]" id="multiple-select-field" data-placeholder="اختر" multiple="" data-select2-id="select2-data-multiple-select-field" tabindex="-1" aria-hidden="true">
+
+
+                                     <option  value="all">الكل</option>
+            @foreach ($users as $user)
+                									<option value="{{ $user->id }}"  data-select2-id="{{ $user->id }}">{{ $user->Name }}</option>
+
+            @endforeach
+
+
+								</select>
+                                @error('user_select')
+    <div class="text-danger">{{ $message }}</div>
+@enderror
     </div>
 </div>
+
+
+
+
+
 
 
 
@@ -99,6 +119,38 @@
         });
     });
 </script>
+
+<script>
+    $(document).ready(function () {
+        const $select = $('#multiple-select-field');
+
+        // Initialize Select2
+        $select.select2({
+            theme: 'bootstrap-5',
+            placeholder: "اختر المستخدمين"
+        });
+
+        // Listen to change event
+        $select.on('change', function () {
+            const selected = $(this).val(); // Get selected values
+
+            // إذا تم اختيار "الكل"
+            if (selected.includes("all") && selected.length > 1) {
+                // اجعل القيمة فقط "الكل"
+                $(this).val(["all"]).trigger("change");
+            }
+
+            // إذا كان "الكل" محدد، واختر خيار آخر → احذف "الكل"
+            if (!selected.includes("all") && selected.length > 0) {
+                const newValues = selected.filter(value => value !== "all");
+                if (newValues.length !== selected.length) {
+                    $(this).val(newValues).trigger("change");
+                }
+            }
+        });
+    });
+</script>
+
 
 
 @endsection

@@ -4,7 +4,7 @@
     <html lang="en" class="light-theme" dir="rtl">
 
 
-
+{{--
 <head>
     <link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,7 +66,74 @@
 
 
 
+</head> --}}
+
+<head>
+	<!-- Preconnect & Fonts -->
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+
+	<!-- Ionicons -->
+	<script src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js" type="module"></script>
+	<script src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js" nomodule></script>
+
+	<!-- Required meta tags -->
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+
+	<!-- Favicon -->
+	<link rel="icon" href="{{ asset('backend/assets/images/favicon-32x32.png') }}" type="image/png"/>
+
+	<!-- Plugins -->
+	<link href="{{ asset('backend/assets/plugins/vectormap/jquery-jvectormap-2.0.2.css') }}" rel="stylesheet"/>
+	<link href="{{ asset('backend/assets/plugins/simplebar/css/simplebar.css') }}" rel="stylesheet" />
+	<link href="{{ asset('backend/assets/plugins/perfect-scrollbar/css/perfect-scrollbar.css') }}" rel="stylesheet" />
+	<link href="{{ asset('backend/assets/plugins/metismenu/css/metisMenu.min.css') }}" rel="stylesheet"/>
+
+	<!-- Loader -->
+	<link href="{{ asset('backend/assets/css/pace.min.css') }}" rel="stylesheet"/>
+	<script src="{{ asset('backend/assets/js/pace.min.js') }}"></script>
+
+	<!-- Bootstrap CSS -->
+	<link href="{{ asset('backend/assets/css/bootstrap.min.css') }}" rel="stylesheet">
+	<link href="{{ asset('backend/assets/css/bootstrap-extended.css') }}" rel="stylesheet">
+
+	<!-- App Styles -->
+	<link href="{{ asset('backend/assets/css/app.css') }}" rel="stylesheet">
+	<link href="{{ asset('backend/assets/css/icons.css') }}" rel="stylesheet">
+
+	<!-- Theme Styles -->
+	<link rel="stylesheet" href="{{ asset('backend/assets/css/dark-theme.css') }}"/>
+	<link rel="stylesheet" href="{{ asset('backend/assets/css/semi-dark.css') }}"/>
+	<link rel="stylesheet" href="{{ asset('backend/assets/css/header-colors.css') }}"/>
+
+	<!-- Toastr -->
+	<link rel="stylesheet" type="text/css" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.css" >
+
+	<!-- Select2 -->
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" />
+	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+
+	<!-- DataTables -->
+	<link href="{{ asset('backend/assets/plugins/datatable/css/dataTables.bootstrap5.min.css') }}" rel="stylesheet" />
+
+	<!-- FontAwesome -->
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.2/css/all.min.css" integrity="sha512-1sCRPdkRXhBV2PBLUdRb4tMg1w2YPf37qatUFeS7zlBy7jJI8Lf4VHwWfZZfpXtYSLy85pkm9GaYVYMfw5BC1A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+	<!-- Google Charts -->
+	<script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+
+	<!-- Custom Style -->
+	<style>
+		body {
+			font-family: "Cairo", sans-serif;
+		}
+	</style>
+
+	<title>*لوحة تحكم وادارة - تطبيق مراقد*</title>
 </head>
+
 
 <body>
 	<!--wrapper-->
@@ -170,6 +237,11 @@
 <script src="{{ asset('backend/assets/plugins/jquery.easy-pie-chart/jquery.easypiechart.min.js') }}"></script>
 <script src="{{ asset('backend/assets/plugins/jquery-knob/excanvas.js') }}"></script>
 <script src="{{ asset('backend/assets/plugins/jquery-knob/jquery.knob.js') }}"></script>
+
+	<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+    <script src="{{ asset('backend/assets/plugins/select2/js/select2-custom.js') }}"></script>
+
+
 <script>
     $(function() {
         $(".knob").knob();

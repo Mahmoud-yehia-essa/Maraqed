@@ -29,7 +29,12 @@ public function sendPush()
     public function sendNotification()
     {
 
-$users = User::latest()->where('token', '!=', '')->get();
+// $users = User::latest()->where('token', '!=', '')->get();
+
+$users = User::where('token', '!=', '')
+             ->orderBy('Name', 'asc')  // ترتيب تصاعدي أبجدي حسب الاسم
+             ->get();
+
 
 return view('admin.notification.send_notification',compact('users'));
     }
@@ -112,18 +117,26 @@ return view('admin.notification.send_notification',compact('users'));
 
 
     ////End Notificaiton function
-
+/*
 
     public function sendNotificationStore(Request $request)
 {
     $request->validate([
         'title' => 'required|string',
         'description' => 'required|string',
+                'title' => 'required|string',
+    'user_select' => 'required|array|min:1',
+
+
     ], [
         'title.required' => 'حقل العنوان مطلوب.',
         'title.string' => 'يجب أن يكون العنوان نصًا.',
         'description.required' => 'حقل الوصف مطلوب.',
         'description.string' => 'يجب أن يكون الوصف نصًا.',
+         'user_select.required' => 'يجب اختيار مستخدم واحد على الأقل.',
+    'user_select.array' => 'صيغة غير صحيحة لاختيارات المستخدم.',
+    'user_select.min' => 'يجب اختيار مستخدم واحد على الأقل.',
+
     ]);
 
 $modifiedDescription = "";
@@ -229,6 +242,86 @@ $modifiedDescription = $imageHtml . $request->description;
 
     return redirect()->route('all.notification')->with($notification);
 }
+    */
+
+
+public function sendNotificationStore(Request $request)
+{
+    $request->validate([
+        'title' => 'required|string',
+        'description' => 'required|string',
+        'user_select' => 'required|array|min:1',
+    ], [
+        'title.required' => 'حقل العنوان مطلوب.',
+        'title.string' => 'يجب أن يكون العنوان نصًا.',
+        'description.required' => 'حقل الوصف مطلوب.',
+        'description.string' => 'يجب أن يكون الوصف نصًا.',
+        'user_select.required' => 'يجب اختيار مستخدم واحد على الأقل.',
+        'user_select.array' => 'صيغة غير صحيحة لاختيارات المستخدم.',
+        'user_select.min' => 'يجب اختيار مستخدم واحد على الأقل.',
+    ]);
+
+    // تجهيز وصف الإشعار مع الصورة إن وُجدت
+    $modifiedDescription = "";
+
+    if ($request->hasFile('Photo')) {
+        $file = $request->file('Photo');
+        $filenamePhoto = date('YmdHi') . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+        $file->move(public_path('notification'), $filenamePhoto);
+
+        $imagePath = url('notification/'.$filenamePhoto);
+        $imageHtml = '<img src="' . $imagePath . '" alt="Notification Image" style="max-width: 100%; height: auto; display: block; margin-bottom: 10px;">';
+        $modifiedDescription = $imageHtml . $request->description;
+    } else {
+        $modifiedDescription = $request->description;
+    }
+
+    $selectedUsers = $request->input('user_select'); // هذا مصفوفة
+
+    // إذا اختار المستخدم "الكل" (أي في المصفوفة القيمة 'all')
+    if (in_array('all', $selectedUsers)) {
+        // جلب كل المستخدمين الذين لديهم توكن صالح (غير فارغ)
+        $users = User::whereNotNull('token')->where('token', '!=', '')->get();
+    } else {
+        // جلب المستخدمين المختارين فقط
+        $users = User::whereIn('id', $selectedUsers)->whereNotNull('token')->where('token', '!=', '')->get();
+    }
+
+    $tokenArray = [];
+    $usersIds = [];
+
+    foreach ($users as $user) {
+        $tokenArray[] = $user->token;
+        $usersIds[] = $user->id;
+
+        Notification::insert([
+            'user_id' => $user->id,
+            'title' => $request->title,
+            'des' => $modifiedDescription,
+            'created_at' => now(),
+        ]);
+    }
+
+    $title = $request->title;
+    $body = "";
+    $postId = '123';
+    $status = 'active';
+
+    foreach ($tokenArray as $index => $token) {
+        $userId = $usersIds[$index] ?? null;
+        $getNotificationsByUserCount = Notification::where('user_id', $userId)->where('user_view', 'no')->count();
+
+        (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status, $getNotificationsByUserCount);
+    }
+
+    $notification = [
+        'message' => 'تم إرسال الإشعار بنجاح للمستخدمين المحددين.',
+        'alert-type' => 'success'
+    ];
+
+    return redirect()->route('all.notification')->with($notification);
+}
+
 
 
 
