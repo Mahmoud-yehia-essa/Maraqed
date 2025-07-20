@@ -68,18 +68,30 @@ class BlockController extends Controller
 
 
 
+
+        // Block::create([
+        //     'Name' => $request->Name,
+        //     'Latitude' => $request->Latitude,
+
+        //     'Longitude' => $request->Longitude,
+        //     'Start' => $request->Start,
+        //     'End' => $request->End,
+        //     'BlockNumber' => $request->BlockNumber,
+        //     'BlockType' => $request->BlockType,
+        //     'Photo' =>  $filenamePhoto,
+
+        // ]);
+
         Block::create([
-            'Name' => $request->Name,
-            'Latitude' => $request->Latitude,
-
-            'Longitude' => $request->Longitude,
-            'Start' => $request->Start,
-            'End' => $request->End,
-            'BlockNumber' => $request->BlockNumber,
-            'BlockType' => $request->BlockType,
-            'Photo' =>  $filenamePhoto,
-
-        ]);
+    'Name' => $request->Name,
+    'Latitude' => $request->Latitude ?? '',
+    'Longitude' => $request->Longitude ?? '',
+    'Start' => $request->Start ?? '',
+    'End' => $request->End ?? '',
+    'BlockNumber' => $request->BlockNumber ?? '',
+    'BlockType' => $request->BlockType ?? '',
+    'Photo' => $filenamePhoto ?? '',
+]);
 
         $notification = array(
             'message' => 'تم اضافة البلوك',
@@ -190,16 +202,29 @@ class BlockController extends Controller
 
 
 
+
+        // $block->Name = $request->Name;
+        // $block->Latitude = $request->Latitude;
+        // $block->Longitude = $request->Longitude;
+
+
+        // $block->Start = $request->Start;
+        // $block->End = $request->End;
+
+        // $block->BlockNumber = $request->BlockNumber;
+        // $block->BlockType = $request->BlockType;
+
+
         $block->Name = $request->Name;
-        $block->Latitude = $request->Latitude;
-        $block->Longitude = $request->Longitude;
+$block->Latitude = $request->Latitude ?? '';
+$block->Longitude = $request->Longitude ?? '';
+$block->Start = $request->Start ?? '';
+$block->End = $request->End ?? '';
+$block->BlockNumber = $request->BlockNumber ?? '';
+$block->BlockType = $request->BlockType ?? '';
 
 
-        $block->Start = $request->Start;
-        $block->End = $request->End;
 
-        $block->BlockNumber = $request->BlockNumber;
-        $block->BlockType = $request->BlockType;
 
 
 

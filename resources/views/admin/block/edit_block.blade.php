@@ -85,7 +85,7 @@
                                 <div class="col-sm-9 text-secondary">
 
 
-                                    <select  name="category_id" class="form-select" aria-label="Default select example">
+                                    <select  name="BlockType" class="form-select" aria-label="Default select example">
 
 
                                             <option {{ $block->BlockType == '1' ? 'selected' : '' }}  value="1">بلوك</option>
