@@ -322,15 +322,30 @@ $block->BlockType = $request->BlockType ?? '';
      //Api
 
 
-     public function getBlockApi(Request $request)
-     {
-         $limit = (int) $request->limit; // Get limit from query, default to 0
+    //  public function getBlockApi(Request $request)
+    //  {
+    //      $limit = (int) $request->limit; // Get limit from query, default to 0
 
-         // Fetch blocks based on limit
-         $blocks = $limit > 0
-             ? Block::latest()->take($limit)->get()
-             : Block::latest()->get();
+    //      // Fetch blocks based on limit
+    //      $blocks = $limit > 0
+    //          ? Block::latest()->take($limit)->get()
+    //          : Block::latest()->get();
 
-         return response()->json($blocks);
-     }
+    //      return response()->json($blocks);
+    //  }
+
+
+    public function getBlockApi(Request $request)
+{
+    $limit = (int) $request->limit;
+
+    $query = Block::orderByRaw("BlockNumber = '' ASC")
+                  ->orderByRaw("CAST(BlockNumber AS UNSIGNED) ASC");
+
+    $blocks = $limit > 0
+        ? $query->take($limit)->get()
+        : $query->get();
+
+    return response()->json($blocks);
+}
 }
