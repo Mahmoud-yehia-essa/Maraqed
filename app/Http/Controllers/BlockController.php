@@ -10,7 +10,13 @@ class BlockController extends Controller
 
     public function allBlock()
     {
-        $blocks = Block::latest()->get();
+        // $blocks = Block::latest()->get();
+    // $blocks = Block::orderBy('BlockNumber', 'desc')->get(); // or 'desc' if you want descending order
+
+        // $blocks = Block::orderByRaw('CAST(BlockNumber AS UNSIGNED) ASC')->get();
+ $blocks = Block::orderByRaw("BlockNumber = '' ASC") // Non-empty first
+                   ->orderByRaw("CAST(BlockNumber AS UNSIGNED) ASC") // Then sort numerically
+                   ->get();
 
         return view('admin.block.all_block',compact('blocks'));
     }
