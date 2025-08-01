@@ -13,6 +13,21 @@ use Carbon\Carbon;
 class NotificationController extends Controller
 {
 
+
+
+    public function deleteAllNotifications()
+{
+  // return "run";
+    Notification::query()->delete(); // أو استخدم Notification::truncate();
+
+    $notification = array(
+        'message' => 'تم الحذف',
+        'alert-type' => 'success'
+    );
+
+    return redirect()->route('all.notification')->with($notification);
+}
+
 public function sendPush()
 {
     $token = 'ckmYSOB8Q7-MMlIf9dzXhb:APA91bFFRW3JwlbuwIcac5v-tn4h49V0IVQLG05yxA6i1syO7fJemn_nn7QTvQRvs00BQkH4fCC0Rk00pGajlhgGwt1wesW6SoQ3rxrbrkc7SHfs0_w4ufk'; // Get this from DB or user
@@ -332,19 +347,7 @@ public function sendNotificationStore(Request $request)
 
 
      public function deleteNotification($id){
-
-
         // $notification = User::findOrFail($id);
-
-
-
-
-
-
-
-
-
-
         Notification::findOrFail($id)->delete();
         $notification = array(
             'message' => 'تم الحذف',
@@ -354,6 +357,15 @@ public function sendNotificationStore(Request $request)
 
         // return redirect()->back()->with($notification);
     }// End Method
+
+
+
+
+
+
+
+
+
 
 
     public function alldNotification()

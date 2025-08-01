@@ -4,7 +4,10 @@
 <!--breadcrumb-->
 <div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
     <div class="breadcrumb-title pe-3">كل الاشعارات</div>
+
     <div class="ps-3">
+<a href="{{route('delete.notification.all')}}" class="btn btn-danger" id="delete"gi>حذف الكل</a>
+
         <nav aria-label="breadcrumb"></nav>
     </div>
 </div>
