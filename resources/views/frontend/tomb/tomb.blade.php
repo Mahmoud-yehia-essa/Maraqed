@@ -7,7 +7,7 @@
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>معلومات عن المقبرة</title>
+    <title>معلومات عن المرحوم : {{$tomb->Name}}</title>
 
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
@@ -54,7 +54,7 @@
     </div>
 </div>
 <div class="container py-5">
-    <h2 class="mb-4 text-center text-primary">معلومات عن القبر</h2>
+    <h2 class="mb-4 text-center text-primary">معلومات عن المرحوم : {{$tomb->Name}}</h2>
 
     <div class="card p-4">
         @php
