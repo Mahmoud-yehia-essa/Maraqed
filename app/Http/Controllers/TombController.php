@@ -1205,8 +1205,8 @@ public function searchTombByDateApi(Request $request)
         return $item;
     });
 
-    // Sort by parsedDeathDate descending (newest first)
-    $sortedResults = $results->sortByDesc('parsedDeathDate')->values();
+    // Sort by id descending (newest entries first)
+    $sortedResults = $results->sortByDesc('id')->values();
 
     // Apply limit if it's greater than 0
     if ($limit > 0) {
