@@ -87,6 +87,16 @@ Route::controller(BlockController::class)->group(function () {
 });
 
 
+
+Route::controller(NewsController::class)->group(function () {
+
+
+    Route::get('/member/{id}', 'showFrontEndMember')->name('show.front.end.member');
+
+
+});
+
+
 Route::controller(NotificationController::class)->middleware(['checkUserRole','auth'])->group(function () {
 
 

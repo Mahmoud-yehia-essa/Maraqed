@@ -36,6 +36,7 @@ return array(
     'App\\Models\\AppVersion' => $baseDir . '/app/Models/AppVersion.php',
     'App\\Models\\Block' => $baseDir . '/app/Models/Block.php',
     'App\\Models\\News' => $baseDir . '/app/Models/News.php',
+    'App\\Models\\Notification' => $baseDir . '/app/Models/Notification.php',
     'App\\Models\\Tomb' => $baseDir . '/app/Models/Tomb.php',
     'App\\Models\\User' => $baseDir . '/app/Models/User.php',
     'App\\Providers\\AppServiceProvider' => $baseDir . '/app/Providers/AppServiceProvider.php',

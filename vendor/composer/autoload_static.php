@@ -697,6 +697,7 @@ class ComposerStaticInit88970a0117c062eed55fa8728fc43833
         'App\\Models\\AppVersion' => __DIR__ . '/../..' . '/app/Models/AppVersion.php',
         'App\\Models\\Block' => __DIR__ . '/../..' . '/app/Models/Block.php',
         'App\\Models\\News' => __DIR__ . '/../..' . '/app/Models/News.php',
+        'App\\Models\\Notification' => __DIR__ . '/../..' . '/app/Models/Notification.php',
         'App\\Models\\Tomb' => __DIR__ . '/../..' . '/app/Models/Tomb.php',
         'App\\Models\\User' => __DIR__ . '/../..' . '/app/Models/User.php',
         'App\\Providers\\AppServiceProvider' => __DIR__ . '/../..' . '/app/Providers/AppServiceProvider.php',

@@ -262,6 +262,15 @@ class NewsController extends Controller
 
 
 
+     //Frontend
+
+     public function showFrontEndMember($id)
+     {
+         $news = News::findOrFail($id);
+         return view('frontend.family-members', compact('news'));
+     }
+
+
      //Api
 
 
