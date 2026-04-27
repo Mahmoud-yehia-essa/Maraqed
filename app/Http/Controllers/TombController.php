@@ -1185,8 +1185,11 @@ private function normalizeArabic($text)
 // }
 
 
+
+/*
 public function searchTombByDateApi(Request $request)
 {
+    // return "ada";
     $keyWord = $request->keyWord;
     $limit = (int) $request->limit; // default is 0 if not set
 
@@ -1207,6 +1210,53 @@ public function searchTombByDateApi(Request $request)
 
     // Sort by id descending (newest entries first)
     $sortedResults = $results->sortByDesc('id')->values();
+
+    // Apply limit if it's greater than 0
+    if ($limit > 0) {
+        $sortedResults = $sortedResults->take($limit);
+    }
+
+    return response()->json($sortedResults);
+}
+
+*/
+
+public function searchTombByDateApi(Request $request)
+{
+    // return "ada";
+    $keyWord = $request->keyWord;
+    $limit = (int) $request->limit; // default is 0 if not set
+
+    // Get all records first
+    $results = Tomb::all()->map(function ($item) use ($keyWord) {
+        // Mark valid if exact match
+        $item->valid = ($item->DeathDate === $keyWord);
+
+        // Add a sortable date field
+        $item->parsedDeathDateTimestamp = -PHP_INT_MAX;
+        try {
+            $date = trim($item->DeathDate);
+            if (!empty($date)) {
+                if (preg_match('/^\d{1,2}\/\d{1,2}\/\d{4}$/', $date)) {
+                    $parts = explode('/', $date);
+                    $day = str_pad($parts[0], 2, '0', STR_PAD_LEFT);
+                    $month = str_pad($parts[1], 2, '0', STR_PAD_LEFT);
+                    $year = $parts[2];
+                    $item->parsedDeathDateTimestamp = \Carbon\Carbon::createFromFormat('d/m/Y', "$day/$month/$year")->timestamp;
+                } elseif (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                    $item->parsedDeathDateTimestamp = \Carbon\Carbon::createFromFormat('Y-m-d', $date)->timestamp;
+                }
+            }
+        } catch (\Exception $e) {
+            $item->parsedDeathDateTimestamp = -PHP_INT_MAX; // Handle invalid formats safely
+        }
+
+        return $item;
+    });
+
+    // Sort by parsedDeathDateTimestamp descending (newest entries first).
+    // Invalid/empty dates will have timestamp -PHP_INT_MAX and will appear at the end.
+    $sortedResults = $results->sortByDesc('parsedDeathDateTimestamp')->values();
 
     // Apply limit if it's greater than 0
     if ($limit > 0) {
