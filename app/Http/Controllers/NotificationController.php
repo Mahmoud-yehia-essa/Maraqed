@@ -36,7 +36,7 @@ public function sendPush()
     $postId = '123';
     $status = 'active';
 
-    $response = (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status);
+    $response = (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status, 1);
 
     return response()->json($response);
 }
@@ -110,7 +110,7 @@ return view('admin.notification.send_notification',compact('users'));
     $postId = '123';
     $status = 'active';
 
-    $response = (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status);
+    $response = (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status, 1);
 
 
 // return $request;
@@ -313,6 +313,7 @@ public function sendNotificationStore(Request $request)
             'user_id' => $user->id,
             'title' => $request->title,
             'des' => $modifiedDescription,
+            'user_view' => 'no',
             'created_at' => now(),
         ]);
     }
@@ -322,11 +323,16 @@ public function sendNotificationStore(Request $request)
     $postId = '123';
     $status = 'active';
 
+    $firebaseService = new FirebaseNotificationService();
+
     foreach ($tokenArray as $index => $token) {
         $userId = $usersIds[$index] ?? null;
-        $getNotificationsByUserCount = Notification::where('user_id', $userId)->where('user_view', 'no')->count();
+        $getNotificationsByUserCount = max(
+            1,
+            (int) Notification::where('user_id', $userId)->where('user_view', 'no')->count()
+        );
 
-        (new FirebaseNotificationService())->sendNotification($token, $title, $body, $postId, $status, $getNotificationsByUserCount);
+        $firebaseService->sendNotification($token, $title, $body, $postId, $status, $getNotificationsByUserCount);
     }
 
     $notification = [
