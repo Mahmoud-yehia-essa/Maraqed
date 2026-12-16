@@ -88,7 +88,7 @@
                             <i class="bx bx-download"></i> تصدير ملف Excel (CSV) الحالي
                         </a>
                         <a href="{{ route('tomb.matching.family.tree') }}" class="btn btn-outline-primary btn-sm ms-1">
-                            <i class="bx bx-link"></i> أداة المطابقة التلقائية مع القبور
+                            <i class="bx bx-link"></i> أداة المطابقة التلقائية مع المراقد
                         </a>
                     </div>
                     <form action="{{ route('import.family.tree.excel') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-center">

@@ -18,7 +18,7 @@
 <button type="button" class="btn btn-primary" >
 
     <a href="{{route('add.tomb')}}" style="color: white">
-    اضافة قبر جديد
+    اضافة مرقد جديد
 </a>
 
 

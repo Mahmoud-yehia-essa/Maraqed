@@ -4,7 +4,7 @@
 <div class="page-breadcrumb d-flex flex-wrap align-items-center justify-content-between mb-3 gap-2">
     <div>
         <h4 class="mb-0 fw-bold">أداة المطابقة التلقائية الذكية بين «شجرة العائلة» و«المراقد»</h4>
-        <small class="text-muted">فحص الـ {{ $deceasedCount }} متوفى في الشجرة مقابل {{ $totalTombsCount }} قبر مسجّل في قاعدة البيانات ({{ $alreadyLinkedCount }} مربوط مسبقاً)</small>
+        <small class="text-muted">فحص الـ {{ $deceasedCount }} متوفى في الشجرة مقابل {{ $totalTombsCount }} مرقد مسجّل في قاعدة البيانات ({{ $alreadyLinkedCount }} مربوط مسبقاً)</small>
     </div>
     <a href="{{ route('all.family.tree') }}" class="btn btn-outline-secondary btn-sm">
         <i class="bx bx-arrow-back"></i> العودة لشجرة العائلة
@@ -36,7 +36,7 @@
                                 <th style="width:44px;">ربط</th>
                                 <th>الفرد المتوفى في الشجرة</th>
                                 <th>سنة الوفاة بالشجرة</th>
-                                <th>القبر المطابق في المراقد</th>
+                                <th>المرقد المطابق في الدليل</th>
                                 <th>تفاصيل المرقد</th>
                                 <th>درجة الثقة</th>
                             </tr>
@@ -66,7 +66,7 @@
                                     <td class="small">
                                         {{ $t->TombPlace ?: '—' }}
                                         @if($t->BlockNumber) • قطعة {{ $t->BlockNumber }} @endif
-                                        @if($t->TombNumber) • قبر {{ $t->TombNumber }} @endif
+                                        @if($t->TombNumber) • مرقد {{ $t->TombNumber }} @endif
                                         @if($t->DeathDate) • ({{ $t->DeathDate }}) @endif
                                     </td>
                                     <td>

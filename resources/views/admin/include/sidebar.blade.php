@@ -58,7 +58,7 @@
             <ul>
                 <li> <a href="{{route('all.tomb')}}"><i class='bx bx-radio-circle'></i>عرض المقابر</a>
                 </li>
-                <li> <a href="{{route('add.tomb')}}"><i class='bx bx-radio-circle'></i>إضافة قبر</a>
+                <li> <a href="{{route('add.tomb')}}"><i class='bx bx-radio-circle'></i>إضافة مرقد</a>
                 </li>
 
 
@@ -124,7 +124,7 @@
                 </li>
                 <li> <a href="{{route('requests.family.tree')}}"><i class='bx bx-radio-circle'></i>طلبات التحديث والمواليد</a>
                 </li>
-                <li> <a href="{{route('tomb.matching.family.tree')}}"><i class='bx bx-radio-circle'></i>المطابقة الذكية مع القبور</a>
+                <li> <a href="{{route('tomb.matching.family.tree')}}"><i class='bx bx-radio-circle'></i>المطابقة الذكية مع المراقد</a>
                 </li>
                 <li> <a href="{{route('settings.family.tree')}}"><i class='bx bx-radio-circle'></i>إعدادات واستيراد Excel</a>
                 </li>

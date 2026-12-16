@@ -67,7 +67,7 @@
                 'مكان الدفن' => $tomb->TombPlace,
                 'القطعة' => $tomb->BlockNumber,
                 'لاين' => $tomb->Vertical,
-                'رقم القبر' => $tomb->TombNumber,
+                'رقم المرقد' => $tomb->TombNumber,
             ];
         @endphp
 

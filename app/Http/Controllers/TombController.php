@@ -296,7 +296,7 @@ public function allTomb()
         ]);
 
         $notification = array(
-            'message' => 'تم اضافة القبر',
+            'message' => 'تم اضافة المرقد',
             'alert-type' => 'success'
         );
 

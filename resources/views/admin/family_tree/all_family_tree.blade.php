@@ -31,7 +31,7 @@
             @endif
         </a>
         <a href="{{ route('tomb.matching.family.tree') }}" class="btn btn-outline-primary">
-            <i class="bx bx-link"></i> مطابقة القبور تلقائياً
+            <i class="bx bx-link"></i> مطابقة المراقد تلقائياً
         </a>
         <a href="{{ route('export.family.tree.excel') }}" class="btn btn-outline-success">
             <i class="bx bx-spreadsheet"></i> تصدير Excel
