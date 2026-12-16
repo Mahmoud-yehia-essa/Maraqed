@@ -1,0 +1,141 @@
+@extends('admin.master_admin')
+@section('admin')
+
+<div class="page-breadcrumb d-flex flex-wrap align-items-center justify-content-between mb-3 gap-2">
+    <div>
+        <h4 class="mb-0 fw-bold">طلبات تحديث الشجرة وإضافة المواليد</h4>
+        <small class="text-muted">مراجعة واعتماد الاقتراحات المرسلة من أفراد العائلة عبر التطبيق</small>
+    </div>
+    <a href="{{ route('all.family.tree') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bx bx-arrow-back"></i> العودة لشجرة العائلة
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <a href="{{ route('requests.family.tree', ['status' => 'pending']) }}"
+               class="btn {{ $statusFilter === 'pending' ? 'btn-warning' : 'btn-outline-warning' }}">
+                قيد المراجعة ({{ $counts['pending'] }})
+            </a>
+            <a href="{{ route('requests.family.tree', ['status' => 'approved']) }}"
+               class="btn {{ $statusFilter === 'approved' ? 'btn-success' : 'btn-outline-success' }}">
+                تم اعتمادها ({{ $counts['approved'] }})
+            </a>
+            <a href="{{ route('requests.family.tree', ['status' => 'rejected']) }}"
+               class="btn {{ $statusFilter === 'rejected' ? 'btn-danger' : 'btn-outline-danger' }}">
+                مرفوضة ({{ $counts['rejected'] }})
+            </a>
+        </div>
+
+        @if($requests->isEmpty())
+            <div class="alert alert-light border text-center py-4 mb-0">
+                <i class="bx bx-check-shield fs-2 text-success d-block mb-2"></i>
+                لا توجد طلبات في هذا القسم حالياً.
+            </div>
+        @else
+            <div class="table-responsive">
+                <table class="table table-bordered align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>نوع الطلب</th>
+                            <th>الأصل / الفرد المرتبط</th>
+                            <th>البيانات المقترحة</th>
+                            <th>مقدّم الطلب</th>
+                            <th>التاريخ</th>
+                            <th>الإجراء</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($requests as $req)
+                            <tr>
+                                <td>{{ $req->id }}</td>
+                                <td>
+                                    @if($req->request_type === 'new_child')
+                                        <span class="badge bg-primary">إضافة مولود / فرع جديد</span>
+                                    @else
+                                        <span class="badge bg-info text-dark">تحديث بيانات / سيرة</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($req->targetMember)
+                                        <strong>#{{ $req->targetMember->id }} — {{ $req->targetMember->full_name }}</strong>
+                                    @else
+                                        <span class="text-muted">— غير محدد —</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($req->proposed_full_name)
+                                        <div><strong>الاسم:</strong> {{ $req->proposed_full_name }}</div>
+                                    @endif
+                                    @if($req->proposed_birth_date)
+                                        <div class="small"><strong>الميلاد:</strong> {{ $req->proposed_birth_date }}</div>
+                                    @endif
+                                    @if($req->proposed_is_deceased || $req->proposed_death_date)
+                                        <div class="small text-warning"><strong>الوفاة:</strong> {{ $req->proposed_death_date ?: 'متوفى' }}</div>
+                                    @endif
+                                    @if($req->proposed_honor_badge)
+                                        <div class="small"><span class="badge bg-warning text-dark">وسام: {{ $req->proposed_honor_badge }}</span></div>
+                                    @endif
+                                    @if($req->proposed_occupation)
+                                        <div class="small"><strong>اللقب/المهنة:</strong> {{ $req->proposed_occupation }}</div>
+                                    @endif
+                                    @if($req->proposed_biography)
+                                        <div class="small text-muted mt-1">{{ $req->proposed_biography }}</div>
+                                    @endif
+                                    @if($req->proposed_photo)
+                                        <div class="mt-2">
+                                            <a href="{{ url('family_tree_photos/' . $req->proposed_photo) }}" target="_blank">
+                                                <img src="{{ url('family_tree_photos/' . $req->proposed_photo) }}"
+                                                     alt="proposed" class="rounded border"
+                                                     style="width:56px;height:56px;object-fit:cover;">
+                                            </a>
+                                        </div>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="fw-bold">{{ $req->requester_name }}</div>
+                                    @if($req->requester_phone)
+                                        <div class="small text-muted" dir="ltr">{{ $req->requester_phone }}</div>
+                                    @endif
+                                    @if($req->requester_note)
+                                        <div class="small text-secondary mt-1">{{ $req->requester_note }}</div>
+                                    @endif
+                                </td>
+                                <td class="small text-muted">
+                                    {{ optional($req->created_at)->format('Y-m-d H:i') }}
+                                </td>
+                                <td>
+                                    @if($req->status === 'pending')
+                                        <div class="d-flex flex-column gap-1">
+                                            <form action="{{ route('approve.family.tree.request', $req->id) }}" method="POST">
+                                                @csrf
+                                                <button type="submit" class="btn btn-success btn-sm w-100">
+                                                    <i class="bx bx-check"></i> اعتماد وإضافة فوراً
+                                                </button>
+                                            </form>
+                                            <form action="{{ route('reject.family.tree.request', $req->id) }}" method="POST"
+                                                  onsubmit="return confirm('هل تريد رفض هذا الطلب؟');">
+                                                @csrf
+                                                <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                                                    <i class="bx bx-x"></i> رفض
+                                                </button>
+                                            </form>
+                                        </div>
+                                    @elseif($req->status === 'approved')
+                                        <span class="badge bg-success">معتمد</span>
+                                    @else
+                                        <span class="badge bg-danger">مرفوض</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+</div>
+
+@endsection

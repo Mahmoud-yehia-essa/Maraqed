@@ -7,6 +7,7 @@ use App\Http\Controllers\TombController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\BlockController;
 use App\Http\Controllers\AppVersionController;
+use App\Http\Controllers\FamilyTreeController;
 use App\Http\Controllers\NotificationController;
 
 Route::get('/user', function (Request $request) {
@@ -82,6 +83,10 @@ Route::post('/update/token',[UserController::class,'updateTokenApi']);
 Route::post('/get/notification',[NotificationController::class,'getNotificationApiForUser']);
 
 Route::post('/update/notification/userView',[NotificationController::class,'UpdateNotificationUserView']);
+
+Route::get('/family-tree', [FamilyTreeController::class, 'getFamilyTreeApi']);
+Route::post('/get/family-tree', [FamilyTreeController::class, 'getFamilyTreeApi']);
+Route::post('/family-tree/submit-request', [FamilyTreeController::class, 'submitUpdateRequestApi']);
 
 
 

@@ -293,46 +293,78 @@ public function sendNotificationStore(Request $request)
 
     $selectedUsers = $request->input('user_select'); // هذا مصفوفة
 
-    // إذا اختار المستخدم "الكل" (أي في المصفوفة القيمة 'all')
     if (in_array('all', $selectedUsers)) {
         // جلب كل المستخدمين الذين لديهم توكن صالح (غير فارغ)
-        $users = User::whereNotNull('token')->where('token', '!=', '')->get();
+        $users = User::whereNotNull('token')
+            ->where('token', '!=', '')
+            ->get(['id', 'token']);
     } else {
         // جلب المستخدمين المختارين فقط
-        $users = User::whereIn('id', $selectedUsers)->whereNotNull('token')->where('token', '!=', '')->get();
+        $users = User::whereIn('id', $selectedUsers)
+            ->whereNotNull('token')
+            ->where('token', '!=', '')
+            ->get(['id', 'token']);
     }
 
-    $tokenArray = [];
-    $usersIds = [];
+    @set_time_limit(120);
 
-    foreach ($users as $user) {
-        $tokenArray[] = $user->token;
-        $usersIds[] = $user->id;
-
-        Notification::insert([
-            'user_id' => $user->id,
-            'title' => $request->title,
-            'des' => $modifiedDescription,
-            'user_view' => 'no',
-            'created_at' => now(),
-        ]);
-    }
-
-    $title = $request->title;
+    $title = (string) $request->title;
     $body = "";
     $postId = '123';
     $status = 'active';
+    $now = now();
+
+    // 1. إدخال الإشعارات في قاعدة البيانات بدفعات مجمّعة سريعة
+    foreach ($users->chunk(500) as $userChunk) {
+        $rows = [];
+        foreach ($userChunk as $user) {
+            $rows[] = [
+                'user_id' => $user->id,
+                'title' => $title,
+                'des' => $modifiedDescription,
+                'user_view' => 'no',
+                'created_at' => $now,
+            ];
+        }
+        if (! empty($rows)) {
+            Notification::insert($rows);
+        }
+    }
+
+    // 2. حساب عدد الإشعارات غير المقروءة لكل مستخدم باستعلام مجمّع واحد
+    $unreadCounts = [];
+    foreach ($users->pluck('id')->chunk(1000) as $idChunk) {
+        $counts = Notification::whereIn('user_id', $idChunk)
+            ->where('user_view', 'no')
+            ->selectRaw('user_id, COUNT(*) as cnt')
+            ->groupBy('user_id')
+            ->pluck('cnt', 'user_id');
+
+        foreach ($counts as $uid => $cnt) {
+            $unreadCounts[$uid] = max(1, (int) $cnt);
+        }
+    }
+
+    // 3. تجهيز دفعات الإرسال المتوازي (50 جهاز في الدفعة) مع منع تكرار نفس التوكن
+    $pushItems = [];
+    $seenTokens = [];
+
+    foreach ($users as $user) {
+        $token = trim((string) $user->token);
+        if ($token === '' || isset($seenTokens[$token])) {
+            continue;
+        }
+        $seenTokens[$token] = true;
+        $pushItems[] = [
+            'token' => $token,
+            'badge' => $unreadCounts[$user->id] ?? 1,
+        ];
+    }
 
     $firebaseService = new FirebaseNotificationService();
 
-    foreach ($tokenArray as $index => $token) {
-        $userId = $usersIds[$index] ?? null;
-        $getNotificationsByUserCount = max(
-            1,
-            (int) Notification::where('user_id', $userId)->where('user_view', 'no')->count()
-        );
-
-        $firebaseService->sendNotification($token, $title, $body, $postId, $status, $getNotificationsByUserCount);
+    foreach (array_chunk($pushItems, 50) as $batch) {
+        $firebaseService->sendBatch($batch, $title, $body, $postId, $status);
     }
 
     $notification = [

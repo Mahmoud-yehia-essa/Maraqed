@@ -9,6 +9,7 @@ use App\Http\Controllers\BlockController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\AppVersionController;
+use App\Http\Controllers\FamilyTreeController;
 use App\Http\Controllers\NotificationController;
 
 // Route::get('/', function () {
@@ -264,6 +265,28 @@ Route::controller(NewsController::class)->middleware(['checkUserRole','auth'])->
 
 
 
+});
+
+Route::controller(FamilyTreeController::class)->middleware(['checkUserRole','auth'])->group(function () {
+    Route::get('/all/family-tree', 'allFamilyTree')->name('all.family.tree');
+    Route::get('/add/family-member', 'addFamilyMember')->name('add.family.member');
+    Route::post('/add/family-member', 'storeFamilyMember')->name('store.family.member');
+    Route::get('/family-member/edit/{id}', 'editFamilyMember')->name('edit.family.member');
+    Route::post('/family-member/edit', 'updateFamilyMember')->name('update.family.member');
+    Route::get('/family-member/active/{id}', 'memberActive')->name('active.family.member');
+    Route::get('/family-member/inactive/{id}', 'memberInactive')->name('inactive.family.member');
+    Route::get('/family-member/delete/{id}', 'deleteFamilyMember')->name('delete.family.member');
+    Route::get('/family-tree/settings', 'settingsFamilyTree')->name('settings.family.tree');
+    Route::post('/family-tree/settings', 'updateSettingsFamilyTree')->name('update.settings.family.tree');
+    Route::get('/family-tree/export-json', 'exportFamilyTreeJson')->name('export.family.tree.json');
+    Route::get('/family-tree/export-excel', 'exportFamilyTreeCsv')->name('export.family.tree.excel');
+    Route::post('/family-tree/import-excel', 'importFamilyTreeCsv')->name('import.family.tree.excel');
+    Route::get('/family-tree/restore-seed', 'restoreDefaultSeed')->name('restore.family.tree.seed');
+    Route::get('/family-tree/requests', 'requestsFamilyTree')->name('requests.family.tree');
+    Route::post('/family-tree/requests/{id}/approve', 'approveFamilyTreeRequest')->name('approve.family.tree.request');
+    Route::post('/family-tree/requests/{id}/reject', 'rejectFamilyTreeRequest')->name('reject.family.tree.request');
+    Route::get('/family-tree/tomb-matching', 'autoMatchTombsPage')->name('tomb.matching.family.tree');
+    Route::post('/family-tree/tomb-matching/apply', 'applyAutoTombMatches')->name('apply.tomb.matching.family.tree');
 });
 
 

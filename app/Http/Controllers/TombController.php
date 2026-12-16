@@ -628,6 +628,10 @@ public function allTomb()
         /*
         public function searchTombApi(Request $request)
 {
+    if ($request->filled('page')) {
+        return $this->searchTombsPaginated($request, 'name');
+    }
+
     $keyWord = $request->keyWord;
 
     // Normalize Arabic characters for matching
@@ -666,6 +670,10 @@ public function allTomb()
     /* last one
     public function searchTombApi(Request $request)
 {
+    if ($request->filled('page')) {
+        return $this->searchTombsPaginated($request, 'name');
+    }
+
     $keyWord = $request->keyWord;
 
     // Normalize Arabic characters for matching
@@ -714,6 +722,10 @@ public function allTomb()
 
 public function searchTombApi(Request $request)
 {
+    if ($request->filled('page')) {
+        return $this->searchTombsPaginated($request, 'name');
+    }
+
     $keyWord = $request->keyWord;
 
     // Normalize Arabic characters for matching
@@ -820,6 +832,10 @@ public function searchTombApi(Request $request)
         /*
         public function searchTombByPlaceApi(Request $request)
 {
+    if ($request->filled('page')) {
+        return $this->searchTombsPaginated($request, 'place');
+    }
+
     $keyWord = $request->keyWord;
 
     // Normalize Arabic characters for matching
@@ -914,6 +930,10 @@ public function searchTombByPlaceApi(Request $request)
 
     public function searchTombByPlaceApi(Request $request)
 {
+    if ($request->filled('page')) {
+        return $this->searchTombsPaginated($request, 'place');
+    }
+
     $keyWord = $request->keyWord;
 
     // Normalize Arabic characters for matching
@@ -1006,6 +1026,10 @@ public function searchTombByPlaceApi(Request $request)
         /*
         public function searchTombByBlockApi(Request $request)
 {
+    if ($request->filled('page')) {
+        return $this->searchTombsPaginated($request, 'block');
+    }
+
     $keyWord = $request->keyWord;
 
     $results = Tomb::where('BlockNumber', $keyWord)->get();
@@ -1085,6 +1109,10 @@ public function searchTombByBlockApi(Request $request)
 
     public function searchTombByBlockApi(Request $request)
 {
+    if ($request->filled('page')) {
+        return $this->searchTombsPaginated($request, 'block');
+    }
+
     $keyWord = $request->keyWord;
 
     $results = Tomb::where('BlockNumber', $keyWord)->get();
@@ -1154,6 +1182,168 @@ private function normalizeArabic($text)
     $text = str_replace(['أ', 'إ', 'آ'], 'ا', $text);
     return mb_strtolower($text);
 }
+
+    /**
+     * High-speed backwards-compatible paginated search endpoint handler.
+     * Triggered only when `page` is provided in the request payload; legacy callers
+     * without `page` continue receiving the exact original JSON array response.
+     */
+    private function searchTombsPaginated(Request $request, string $mode)
+    {
+        $rawKeyword = trim((string) $request->input('keyWord', ''));
+        $page = max(1, (int) $request->input('page', 1));
+        $perPage = min(100, max(5, (int) $request->input('per_page', 25)));
+        $sort = (string) $request->input('sort', 'latest'); // latest | alpha | block
+
+        $normalizedQuery = $this->normalizeArabicExtended($rawKeyword);
+        $query = Tomb::query();
+
+        if ($mode === 'block') {
+            $cleanBlock = preg_replace('/^(القطعه|قطعه|البلوك|بلوك)\s*/u', '', $normalizedQuery);
+            $cleanBlock = trim($cleanBlock !== '' ? $cleanBlock : $rawKeyword);
+            $query->where(function ($q) use ($cleanBlock, $rawKeyword) {
+                $q->where('BlockNumber', $cleanBlock)
+                  ->orWhere('BlockNumber', $rawKeyword)
+                  ->orWhere('BlockNumber', 'LIKE', '%' . $cleanBlock . '%');
+            });
+        } elseif ($mode === 'place') {
+            $tokens = array_values(array_filter(preg_split('/\s+/u', $normalizedQuery) ?: []));
+            $sqlExpr = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(TombPlace, '')), 'أ', 'ا'), 'إ', 'ا'), 'آ', 'ا'), 'ة', 'ه'), 'ى', 'ي')";
+            foreach ($tokens as $tok) {
+                $query->whereRaw("$sqlExpr LIKE ?", ['%' . $tok . '%']);
+            }
+        } else {
+            $tokens = array_values(array_filter(preg_split('/\s+/u', $normalizedQuery) ?: []));
+            $sqlExpr = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(Name, '')), 'أ', 'ا'), 'إ', 'ا'), 'آ', 'ا'), 'ة', 'ه'), 'ى', 'ي')";
+            foreach ($tokens as $tok) {
+                $query->whereRaw("$sqlExpr LIKE ?", ['%' . $tok . '%']);
+            }
+        }
+
+        $results = $query->get();
+        $firstQueryToken = '';
+        if ($normalizedQuery !== '') {
+            $parts = preg_split('/\s+/u', $normalizedQuery);
+            $firstQueryToken = $parts[0] ?? '';
+        }
+
+        // Fast lightweight sort (uses pure mktime math instead of instantiating hundreds of Carbon objects)
+        if ($sort === 'alpha') {
+            $sorted = $results->sortBy(function ($tomb) {
+                return trim((string) ($tomb->Name ?? ''));
+            })->values();
+        } elseif ($sort === 'block') {
+            $sorted = $results->sortBy(function ($tomb) {
+                $bn = trim((string) ($tomb->BlockNumber ?? ''));
+                return is_numeric($bn) ? (int) $bn : 999999;
+            })->values();
+        } else {
+            $sorted = $results->sort(function ($a, $b) use ($firstQueryToken, $mode) {
+                if ($mode === 'name' && $firstQueryToken !== '') {
+                    $aFirst = strtok($this->normalizeArabicExtended((string) ($a->Name ?? '')), ' ') ?: '';
+                    $bFirst = strtok($this->normalizeArabicExtended((string) ($b->Name ?? '')), ' ') ?: '';
+                    $aExact = ($aFirst === $firstQueryToken) ? 0 : 1;
+                    $bExact = ($bFirst === $firstQueryToken) ? 0 : 1;
+                    if ($aExact !== $bExact) {
+                        return $aExact <=> $bExact;
+                    }
+                }
+                $ta = $this->fastDateTimestamp($a->DeathDate ?? null);
+                $tb = $this->fastDateTimestamp($b->DeathDate ?? null);
+                if ($ta !== $tb) {
+                    return $tb <=> $ta; // newest first
+                }
+                return ((int) ($b->id ?? 0)) <=> ((int) ($a->id ?? 0));
+            })->values();
+        }
+
+        $total = $sorted->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $pageSlice = $sorted->forPage($page, $perPage)->values();
+
+        // Format Carbon dates ONLY for the 25 items in the current page slice!
+        \Carbon\Carbon::setLocale('ar');
+        foreach ($pageSlice as $tomb) {
+            $this->formatSingleTombDates($tomb);
+        }
+
+        return response()->json([
+            'data' => $pageSlice,
+            'meta' => [
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => $lastPage,
+                'has_more' => $page < $lastPage,
+            ],
+        ]);
+    }
+
+    private function normalizeArabicExtended(string $text): string
+    {
+        $western = strtr($text, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            'أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي',
+            'ـ' => '',
+        ]);
+        $clean = preg_replace('/[\x{064B}-\x{065F}\x{0670}]/u', '', $western) ?? $western;
+        return mb_strtolower(trim($clean));
+    }
+
+    private function fastDateTimestamp(?string $date): int
+    {
+        if ($date === null) {
+            return 0;
+        }
+        $d = trim($date);
+        if ($d === '' || $d === '0000-00-00') {
+            return 0;
+        }
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})/', $d, $m)) {
+            return (int) (@mktime(0, 0, 0, (int) $m[2], (int) $m[3], (int) $m[1]) ?: 0);
+        }
+        if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', $d, $m)) {
+            return (int) (@mktime(0, 0, 0, (int) $m[2], (int) $m[1], (int) $m[3]) ?: 0);
+        }
+        return 0;
+    }
+
+    private function formatSingleTombDates($tomb): void
+    {
+        try {
+            $carbonDate = null;
+            $rawDeath = (string) ($tomb->DeathDate ?? '');
+            if (preg_match('/^\d{1,2}\/\d{1,2}\/\d{4}$/', $rawDeath)) {
+                $carbonDate = \Carbon\Carbon::createFromFormat('d/m/Y', $rawDeath);
+            } elseif (preg_match('/^\d{4}-\d{2}-\d{2}/', $rawDeath)) {
+                $carbonDate = \Carbon\Carbon::createFromFormat('Y-m-d', substr($rawDeath, 0, 10));
+            }
+
+            if ($carbonDate !== null) {
+                $tomb->DeathDate = $carbonDate->format('Y-m-d');
+                $tomb->DeathDateHuman = $carbonDate->diffForHumans();
+            }
+        } catch (\Exception $e) {
+            $tomb->DeathDate = null;
+            $tomb->DeathDateHuman = null;
+        }
+
+        $formattedBirthDate = null;
+        try {
+            $rawBirth = (string) ($tomb->birthDateFull ?? '');
+            if ($rawBirth !== '') {
+                if (preg_match('/^\d{1,2}\/\d{1,2}\/\d{4}$/', $rawBirth)) {
+                    $formattedBirthDate = \Carbon\Carbon::createFromFormat('m/d/Y', $rawBirth)->format('Y-m-d');
+                } elseif (preg_match('/^\d{4}-\d{2}-\d{2}/', $rawBirth)) {
+                    $formattedBirthDate = \Carbon\Carbon::createFromFormat('Y-m-d', substr($rawBirth, 0, 10))->format('Y-m-d');
+                }
+            }
+        } catch (\Exception $e) {
+            $formattedBirthDate = null;
+        }
+        $tomb->birthDateFull = $formattedBirthDate;
+    }
 
 
 

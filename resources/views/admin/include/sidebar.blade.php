@@ -111,6 +111,26 @@
             </ul>
         </li>
 
+        <li>
+            <a href="javascript:;" class="has-arrow">
+                <div class="parent-icon"><i class="bx bx-git-branch"></i>
+                </div>
+                <div class="menu-title">شجرة العائلة</div>
+            </a>
+            <ul>
+                <li> <a href="{{route('all.family.tree')}}"><i class='bx bx-radio-circle'></i>استعراض وإدارة الشجرة</a>
+                </li>
+                <li> <a href="{{route('add.family.member')}}"><i class='bx bx-radio-circle'></i>إضافة فرد للشجرة</a>
+                </li>
+                <li> <a href="{{route('requests.family.tree')}}"><i class='bx bx-radio-circle'></i>طلبات التحديث والمواليد</a>
+                </li>
+                <li> <a href="{{route('tomb.matching.family.tree')}}"><i class='bx bx-radio-circle'></i>المطابقة الذكية مع القبور</a>
+                </li>
+                <li> <a href="{{route('settings.family.tree')}}"><i class='bx bx-radio-circle'></i>إعدادات واستيراد Excel</a>
+                </li>
+            </ul>
+        </li>
+
 
 
         <li>
