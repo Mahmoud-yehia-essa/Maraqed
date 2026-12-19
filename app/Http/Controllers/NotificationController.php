@@ -41,17 +41,54 @@ public function sendPush()
     return response()->json($response);
 }
 
-    public function sendNotification()
+    public function sendNotification(Request $request)
     {
+        $users = User::where('token', '!=', '')
+            ->orderBy('Name', 'asc')
+            ->get();
 
-// $users = User::latest()->where('token', '!=', '')->get();
+        $prefillTitle = trim((string) $request->query('title', ''));
+        $prefillDescription = trim((string) $request->query('description', ''));
+        $isMemorialPrefill = false;
 
-$users = User::where('token', '!=', '')
-             ->orderBy('Name', 'asc')  // ترتيب تصاعدي أبجدي حسب الاسم
-             ->get();
+        $memorialName = trim((string) $request->query('memorial_name', ''));
+        if ($memorialName !== '') {
+            $isMemorialPrefill = true;
+            $memorialDate = trim((string) $request->query('memorial_date', ''));
+            $memorialYears = trim((string) $request->query('memorial_years', ''));
+            $memorialBlock = trim((string) $request->query('memorial_block', ''));
 
+            if ($prefillTitle === '') {
+                $prefillTitle = "ذكرى وفاة {$memorialName} — دعاء وترحّم";
+            }
 
-return view('admin.notification.send_notification',compact('users'));
+            if ($prefillDescription === '') {
+                $safeName = e($memorialName);
+                $metaParts = [];
+                if ($memorialDate !== '') {
+                    $metaParts[] = 'تاريخ الوفاة: ' . e($memorialDate);
+                }
+                if ($memorialYears !== '') {
+                    $metaParts[] = e($memorialYears);
+                }
+                if ($memorialBlock !== '') {
+                    $metaParts[] = 'بلوك ' . e($memorialBlock);
+                }
+                $metaLine = !empty($metaParts) ? '<p>(' . implode(' • ', $metaParts) . ')</p>' : '';
+
+                $prefillDescription = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
+                    . "<p>تمرّ علينا ذكرى وفاة فقيد العائلة <strong>{$safeName}</strong> رحمه الله وأسكنه فسيح جناته.</p>"
+                    . $metaLine
+                    . '<p>نسألكم الدعاء له وقراءة سورة الفاتحة على روحه الطاهرة. اللهم اغفر له وارحمه وعافه واعف عنه وأكرم نزله ووسّع مدخله واجعل قبره روضة من رياض الجنة.</p>';
+            }
+        }
+
+        return view('admin.notification.send_notification', compact(
+            'users',
+            'prefillTitle',
+            'prefillDescription',
+            'isMemorialPrefill'
+        ));
     }
 
     /*

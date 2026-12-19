@@ -269,6 +269,7 @@
 </script>
 <script>
     document.addEventListener("DOMContentLoaded", function () {
+        if (!document.getElementById('map')) return;
         const latInput = document.querySelector("input[name='Latitude']");
         const lngInput = document.querySelector("input[name='Longitude']");
 
@@ -276,11 +277,21 @@
         const initialLng = parseFloat(lngInput.value) || 46.6753;
         const tombName = @json($block->Name);
 
-        const map = L.map('map').setView([initialLat, initialLng], 15);
+        const map = L.map('map').setView([initialLat, initialLng], 17);
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap contributors'
-        }).addTo(map);
+        const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 20,
+            maxNativeZoom: 19,
+            attribution: 'Esri Satellite'
+        });
+        const esriStreet = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 20,
+            maxNativeZoom: 19,
+            attribution: 'Esri Street Map'
+        });
+
+        esriSatellite.addTo(map);
+        L.control.layers({ 'قمر صناعي': esriSatellite, 'شوارع': esriStreet }, null, { position: 'topright' }).addTo(map);
 
         // ❌ Marker is now NOT draggable
         const marker = L.marker([initialLat, initialLng])

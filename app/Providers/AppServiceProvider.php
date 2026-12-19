@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\AdminBellController;
+use App\Services\RemembranceTickerService;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +22,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        View::composer('admin.include.header', function ($view) {
+            $view->with('adminBell', AdminBellController::buildBellPayload());
+        });
+
+        View::composer('admin.include.remembrance_ticker', function ($view) {
+            $view->with('remembranceTicker', RemembranceTickerService::buildTickerPayload());
+        });
     }
 }

@@ -48,8 +48,9 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @php $highlightId = (int) request('highlight', 0); @endphp
                         @foreach($requests as $req)
-                            <tr>
+                            <tr id="tree-req-{{ $req->id }}" style="{{ $highlightId === (int) $req->id ? 'background-color: #fffbeb; box-shadow: inset 4px 0 0 #d4af37;' : '' }}">
                                 <td>{{ $req->id }}</td>
                                 <td>
                                     @if($req->request_type === 'new_child')

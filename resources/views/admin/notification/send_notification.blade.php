@@ -7,6 +7,15 @@
            <form action="{{ route('send.notification.store') }}" method="POST" enctype="multipart/form-data">
                     @csrf
         <div class="card-body">
+            @if(!empty($isMemorialPrefill))
+                <div class="alert border-0 mb-4 d-flex align-items-center gap-2"
+                     style="background:#fdf8e8;color:#5c430d;border-right:4px solid #c89b3c !important;border-radius:10px;">
+                    <i class="bx bx-book-heart fs-4 text-warning"></i>
+                    <div>
+                        <strong>تم تجهيز إشعار الدعاء تلقائياً من «ذكرى الوفاء»</strong> — يمكنك مراجعة النص أو تعديله ثم اختيار المستلمين والضغط على إرسال.
+                    </div>
+                </div>
+            @endif
 
 
 
@@ -15,7 +24,7 @@
                     <h6 class="mb-0">عنوان الاشعار</h6>
                 </div>
                 <div class="col-sm-9 text-secondary">
-                    <input type="text" class="form-control" name="title" value="{{ old('title') }}">
+                    <input type="text" class="form-control" name="title" value="{{ old('title', $prefillTitle ?? '') }}">
                  @error('title') <span class="text-danger">{{ $message }}</span> @enderror
 
                 </div>
@@ -46,7 +55,7 @@
                     <h6 class="mb-0">الوصف</h6>
                 </div>
                 <div class="col-sm-9 text-secondary">
-                    <textarea id="elm1" name="description"></textarea>
+                    <textarea id="elm1" name="description">{{ old('description', $prefillDescription ?? '') }}</textarea>
                     @error('description') <span class="text-danger">{{ $message }}</span> @enderror
 
 

@@ -29,6 +29,24 @@
 <hr/>
 <div class="card">
     <div class="card-body">
+        @php
+            $currentUserFilter = $statusFilter ?? 'all';
+            $uCounts = $userCounts ?? ['all' => count($users), 'inactive' => 0, 'active' => 0];
+        @endphp
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <a href="{{ route('all.users') }}"
+               class="btn btn-sm {{ $currentUserFilter === 'all' ? 'btn-dark' : 'btn-outline-secondary' }}">
+                الكل ({{ $uCounts['all'] }})
+            </a>
+            <a href="{{ route('all.users', ['filter' => 'inactive']) }}"
+               class="btn btn-sm {{ $currentUserFilter === 'inactive' ? 'btn-warning text-dark fw-bold' : 'btn-outline-warning text-dark' }}">
+                <i class="bx bx-user-plus"></i> أعضاء جدد بانتظار التفعيل ({{ $uCounts['inactive'] }})
+            </a>
+            <a href="{{ route('all.users', ['filter' => 'active']) }}"
+               class="btn btn-sm {{ $currentUserFilter === 'active' ? 'btn-success' : 'btn-outline-success' }}">
+                <i class="bx bx-user-check"></i> المفعّلون ({{ $uCounts['active'] }})
+            </a>
+        </div>
         <div class="table-responsive">
             <table id="example" class="table table-striped table-bordered" style="width:100%">
                 <thead>

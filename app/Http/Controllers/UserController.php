@@ -15,13 +15,34 @@ use Laravel\Sanctum\PersonalAccessToken;
 class UserController extends Controller
 {
     //
-    public function allUsers()
+    public function allUsers(Request $request)
     {
+        $statusFilter = $request->query('filter', 'all');
+        $query = User::latest();
 
-        $users = User::latest()->get();
+        if ($statusFilter === 'inactive') {
+            $query->where(function ($q) {
+                $q->whereNull('role')->orWhere('role', '!=', 'admin');
+            })->where(function ($q) {
+                $q->where('status', 'inactive')->orWhereNull('status')->orWhere('status', '');
+            });
+        } elseif ($statusFilter === 'active') {
+            $query->where('status', 'active');
+        }
 
-        return view('admin.users.all_users',compact('users'));
+        $users = $query->get();
 
+        $userCounts = [
+            'all' => User::count(),
+            'inactive' => User::where(function ($q) {
+                $q->whereNull('role')->orWhere('role', '!=', 'admin');
+            })->where(function ($q) {
+                $q->where('status', 'inactive')->orWhereNull('status')->orWhere('status', '');
+            })->count(),
+            'active' => User::where('status', 'active')->count(),
+        ];
+
+        return view('admin.users.all_users', compact('users', 'statusFilter', 'userCounts'));
     }
 
     public function addUser()
@@ -354,7 +375,7 @@ public function registerApi(Request $request) {
         'email' => $request->email,
         'Tel2' => $request->Tel2,
         'Photo' => $request->Photo,
-        'status' => $request->status,
+        'status' => $request->filled('status') ? $request->status : 'inactive',
 
     ]);
 

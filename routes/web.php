@@ -11,6 +11,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\AppVersionController;
 use App\Http\Controllers\FamilyTreeController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\AdminBellController;
 
 // Route::get('/', function () {
 //     return view('welcome');
@@ -287,6 +288,15 @@ Route::controller(FamilyTreeController::class)->middleware(['checkUserRole','aut
     Route::post('/family-tree/requests/{id}/reject', 'rejectFamilyTreeRequest')->name('reject.family.tree.request');
     Route::get('/family-tree/tomb-matching', 'autoMatchTombsPage')->name('tomb.matching.family.tree');
     Route::post('/family-tree/tomb-matching/apply', 'applyAutoTombMatches')->name('apply.tomb.matching.family.tree');
+});
+
+Route::controller(AdminBellController::class)->middleware(['checkUserRole', 'auth'])->group(function () {
+    Route::get('/admin/bell/poll', 'poll')->name('admin.bell.poll');
+    Route::post('/admin/bell/mark-read', 'markAllRead')->name('admin.bell.mark.read');
+    Route::post('/admin/bell/dismiss-one', 'dismissOne')->name('admin.bell.dismiss.one');
+    Route::post('/admin/bell/dismiss-all', 'dismissAll')->name('admin.bell.dismiss.all');
+    Route::post('/admin/bell/activate-user/{id}', 'quickActivateUser')->name('admin.bell.activate.user');
+    Route::post('/admin/bell/approve-tree/{id}', 'quickApproveTreeRequest')->name('admin.bell.approve.tree');
 });
 
 

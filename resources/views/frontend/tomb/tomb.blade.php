@@ -7,6 +7,7 @@
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>معلومات عن المرحوم/ة : {{$tomb->Name}}</title>
 
     <!-- Bootstrap CSS -->
@@ -138,15 +139,25 @@
 <script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function () {
+        if (!document.getElementById('map')) return;
         const lat = parseFloat("{{ $tomb->Latitude }}");
         const lng = parseFloat("{{ $tomb->Longitude }}");
         const tombName = @json($tomb->Name);
 
         if (!isNaN(lat) && !isNaN(lng)) {
-            const map = L.map('map').setView([lat, lng], 15);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(map);
+            const map = L.map('map').setView([lat, lng], 17);
+            const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 20,
+                maxNativeZoom: 19,
+                attribution: 'Esri Satellite'
+            });
+            const esriStreet = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+                maxZoom: 20,
+                maxNativeZoom: 19,
+                attribution: 'Esri Street Map'
+            });
+            esriSatellite.addTo(map);
+            L.control.layers({ 'قمر صناعي': esriSatellite, 'شوارع': esriStreet }, null, { position: 'topright' }).addTo(map);
 
             L.marker([lat, lng]).addTo(map).bindPopup(tombName).openPopup();
 
