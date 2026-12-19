@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Schema;
 
 class RemembranceTickerService
 {
-    private const ARABIC_MONTHS = [
+    public const ARABIC_MONTHS = [
         1 => 'يناير',
         2 => 'فبراير',
         3 => 'مارس',
@@ -53,9 +53,135 @@ class RemembranceTickerService
     ];
 
     /**
-     * Build the remembrance ticker payload for today & current month across Tombs + Family Tree.
+     * Single unified deduplicated pool of deceased records across ALL months from Tombs + Family Tree.
+     * Used by BOTH the Top Broadcast Ticker and the Lower Dashboard Remembrance Card so counts ALWAYS match 100%.
      */
-    public static function buildTickerPayload(): array
+    public static function buildUnifiedDeceasedPool($tombs = null, $familyMembers = null): array
+    {
+        $pool = [];
+
+        if ($familyMembers === null) {
+            $familyMembers = Schema::hasTable('family_tree_members')
+                ? FamilyTreeMember::where('is_deceased', true)
+                    ->select('id', 'full_name', 'gender', 'is_deceased', 'death_date', 'linked_tomb_id')
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get()
+                : collect();
+        }
+
+        if ($tombs === null) {
+            $tombs = Schema::hasTable('tombs')
+                ? Tomb::whereNotNull('DeathDate')
+                    ->where('DeathDate', '!=', '')
+                    ->select('id', 'Name', 'BlockNumber', 'DeathDate')
+                    ->orderByDesc('id')
+                    ->get()
+                : collect();
+        }
+
+        $genderByNormName = [];
+        foreach ($familyMembers as $fm) {
+            if (isset($fm->is_deceased) && !$fm->is_deceased) {
+                continue;
+            }
+            $norm = self::normalizeArabicKey((string) ($fm->full_name ?? ''));
+            if ($norm !== '' && in_array($fm->gender ?? null, ['male', 'female'], true)) {
+                $genderByNormName[$norm] = $fm->gender;
+            }
+        }
+
+        // 1. Index all dated Tombs across all months first (Tombs are primary grave records)
+        foreach ($tombs as $t) {
+            $name = trim((string) ($t->Name ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $parsed = self::parseFlexibleDeathDate($t->DeathDate ?? null);
+            if ($parsed === null) {
+                continue;
+            }
+
+            // Skip year-only imports stored as YYYY-01-01
+            if ($parsed['month'] === 1 && $parsed['day'] === 1) {
+                continue;
+            }
+
+            $key = self::normalizeArabicKey($name);
+            if ($key === '') {
+                continue;
+            }
+
+            $pool[$key] = [
+                'name' => $name,
+                'gender' => $genderByNormName[$key] ?? self::detectArabicGender($name),
+                'source' => 'tomb',
+                'source_label' => 'المراقد',
+                'block' => trim((string) ($t->BlockNumber ?? '')),
+                'parsed' => $parsed,
+                'edit_url' => route('edit.tomb', $t->id),
+            ];
+        }
+
+        // 2. Merge Family Tree deceased members (deduplicating against the full Tombs pool across all months)
+        foreach ($familyMembers as $m) {
+            if ((isset($m->is_deceased) && !$m->is_deceased) || empty($m->death_date)) {
+                continue;
+            }
+
+            $name = trim((string) ($m->full_name ?? ''));
+            if ($name === '') {
+                continue;
+            }
+
+            $parsed = self::parseFlexibleDeathDate((string) $m->death_date);
+            if ($parsed === null) {
+                continue;
+            }
+
+            if ($parsed['month'] === 1 && $parsed['day'] === 1) {
+                continue;
+            }
+
+            $key = self::normalizeArabicKey($name);
+            if ($key === '') {
+                continue;
+            }
+
+            $explicitGender = in_array($m->gender ?? null, ['male', 'female'], true)
+                ? $m->gender
+                : self::detectArabicGender($name);
+
+            if (isset($pool[$key])) {
+                $pool[$key]['source'] = 'both';
+                $pool[$key]['source_label'] = 'المراقد والشجرة';
+                if (in_array($m->gender ?? null, ['male', 'female'], true)) {
+                    $pool[$key]['gender'] = $m->gender;
+                }
+            } else {
+                $pool[$key] = [
+                    'name' => $name,
+                    'gender' => $explicitGender,
+                    'source' => 'family_tree',
+                    'source_label' => 'شجرة العائلة',
+                    'block' => '',
+                    'parsed' => $parsed,
+                    'edit_url' => route('edit.family.member', $m->id),
+                ];
+            }
+        }
+
+        return $pool;
+    }
+
+    /**
+     * Build the remembrance ticker payload for today & current month across Tombs + Family Tree.
+     * Note: `month_items` & `month_count` include ALL anniversaries of the current month
+     * (matching the lower Remembrance Card's month tab 100%), ordered with other days first
+     * so transitioning from the "Today" chapter into the "Month" chapter never repeats the same name back-to-back.
+     */
+    public static function buildTickerPayload($tombs = null, $familyMembers = null): array
     {
         $now = Carbon::now();
         $today = $now->copy()->startOfDay();
@@ -69,126 +195,27 @@ class RemembranceTickerService
             'today_count' => 0,
             'month_count' => 0,
             'total_count' => 0,
+            'today_items' => [],
+            'month_items' => [],
             'items' => [],
         ];
 
         try {
-            $pool = [];
+            $pool = self::buildUnifiedDeceasedPool($tombs, $familyMembers);
 
-            // 1. Load Family Tree deceased members first so explicit gender is captured
-            $genderByNormName = [];
-            $familyMembers = collect();
-            if (Schema::hasTable('family_tree_members')) {
-                $familyMembers = FamilyTreeMember::where('is_deceased', true)
-                    ->select('id', 'full_name', 'gender', 'death_date', 'linked_tomb_id')
-                    ->get();
-
-                foreach ($familyMembers as $fm) {
-                    $norm = self::normalizeArabicKey((string) ($fm->full_name ?? ''));
-                    if ($norm !== '' && in_array($fm->gender, ['male', 'female'], true)) {
-                        $genderByNormName[$norm] = $fm->gender;
-                    }
-                }
-            }
-
-            // 2. Load Tombs with valid death dates
-            if (Schema::hasTable('tombs')) {
-                $tombs = Tomb::whereNotNull('DeathDate')
-                    ->where('DeathDate', '!=', '')
-                    ->select('id', 'Name', 'BlockNumber', 'DeathDate')
-                    ->get();
-
-                foreach ($tombs as $t) {
-                    $name = trim((string) ($t->Name ?? ''));
-                    if ($name === '') {
-                        continue;
-                    }
-
-                    $parsed = self::parseFlexibleDeathDate($t->DeathDate);
-                    if ($parsed === null) {
-                        continue;
-                    }
-
-                    // Skip year-only imports stored as YYYY-01-01
-                    if ($parsed['month'] === 1 && $parsed['day'] === 1) {
-                        continue;
-                    }
-
-                    if ($parsed['month'] !== $currentMonth) {
-                        continue;
-                    }
-
-                    $key = self::normalizeArabicKey($name);
-                    if ($key === '') {
-                        continue;
-                    }
-
-                    $gender = $genderByNormName[$key] ?? self::detectArabicGender($name);
-
-                    $pool[$key] = [
-                        'name' => $name,
-                        'gender' => $gender,
-                        'block' => trim((string) ($t->BlockNumber ?? '')),
-                        'parsed' => $parsed,
-                        'edit_url' => route('edit.tomb', $t->id),
-                    ];
-                }
-            }
-
-            // 3. Merge Family Tree deceased members in current month (deduplicated against Tombs)
-            foreach ($familyMembers as $m) {
-                if (empty($m->death_date)) {
-                    continue;
-                }
-                $name = trim((string) ($m->full_name ?? ''));
-                if ($name === '') {
-                    continue;
-                }
-                $parsed = self::parseFlexibleDeathDate((string) $m->death_date);
-                if ($parsed === null) {
-                    continue;
-                }
-                if ($parsed['month'] === 1 && $parsed['day'] === 1) {
-                    continue;
-                }
-                if ($parsed['month'] !== $currentMonth) {
-                    continue;
-                }
-
-                $key = self::normalizeArabicKey($name);
-                if ($key === '') {
-                    continue;
-                }
-
-                $explicitGender = in_array($m->gender, ['male', 'female'], true)
-                    ? $m->gender
-                    : self::detectArabicGender($name);
-
-                if (isset($pool[$key])) {
-                    // Prefer explicit family tree gender when available
-                    if (in_array($m->gender, ['male', 'female'], true)) {
-                        $pool[$key]['gender'] = $m->gender;
-                    }
-                } else {
-                    $pool[$key] = [
-                        'name' => $name,
-                        'gender' => $explicitGender,
-                        'block' => '',
-                        'parsed' => $parsed,
-                        'edit_url' => route('edit.family.member', $m->id),
-                    ];
-                }
-            }
-
-            $todayItems = [];
-            $monthItems = [];
+            $todayChapterItems = [];
+            $monthOtherDaysItems = [];
+            $monthTodayAsMonthItems = [];
 
             foreach ($pool as $rec) {
                 $p = $rec['parsed'];
+                if ($p['month'] !== $currentMonth) {
+                    continue;
+                }
+
                 $isFemale = ($rec['gender'] === 'female');
                 $isToday = ($p['day'] === $currentDay && $p['month'] === $currentMonth);
 
-                // Handle Feb 29 anniversaries in non-leap years on Feb 28
                 if (!$isToday && $currentMonth === 2 && $currentDay === 28 && !$today->isLeapYear() && $p['month'] === 2 && $p['day'] === 29) {
                     $isToday = true;
                 }
@@ -199,59 +226,63 @@ class RemembranceTickerService
                 $fullDateArabic = $p['day'] . ' ' . $monthName . ' ' . $p['year'] . 'م';
                 $formattedNumericDate = sprintf('%02d/%02d/%04d', $p['day'], $p['month'], $p['year']);
 
-                if ($isToday) {
-                    $scope = 'today';
-                    $badge = 'في مثل هذا اليوم';
-                    $leadPhrase = $isFemale
-                        ? 'انتقلت إلى رحمة الله تعالى المغفور لها بإذن الله'
-                        : 'انتقل إلى رحمة الله تعالى المغفور له بإذن الله';
-                    $prayerPhrase = $isFemale
-                        ? 'نسألكم قراءة الفاتحة والدعاء لروحها الطاهرة بالرحمة والمغفرة'
-                        : 'نسألكم قراءة الفاتحة والدعاء لروحه الطاهرة بالرحمة والمغفرة';
-                } else {
-                    $scope = 'month';
-                    $badge = 'في مثل هذا الشهر • ' . $dayMonthLabel;
-                    $leadPhrase = $isFemale
-                        ? 'توفّيت المغفور لها بإذن الله'
-                        : 'توفّي المغفور له بإذن الله';
-                    $prayerPhrase = $isFemale
-                        ? 'رحمها الله وأسكنها فسيح جناته • الفاتحة والدعاء لها'
-                        : 'رحمه الله وأسكنه فسيح جناته • الفاتحة والدعاء له';
-                }
+                $prayerUrl = route('send.notification', array_filter([
+                    'memorial_name' => $rec['name'],
+                    'memorial_date' => $formattedNumericDate,
+                    'memorial_years' => $yearsLabel,
+                    'memorial_block' => $rec['block'] !== '' ? $rec['block'] : null,
+                ]));
 
-                $entry = [
-                    'scope' => $scope,
+                $monthFormattedEntry = [
+                    'scope' => 'month',
                     'is_today' => $isToday,
                     'gender' => $rec['gender'],
-                    'badge' => $badge,
-                    'lead_phrase' => $leadPhrase,
+                    'badge' => 'في مثل هذا الشهر • ' . $dayMonthLabel . ($isToday ? ' (اليوم)' : ''),
+                    'lead_phrase' => $isFemale
+                        ? 'توفّيت المغفور لها بإذن الله'
+                        : 'توفّي المغفور له بإذن الله',
                     'name' => $rec['name'],
                     'date_phrase' => '(' . $fullDateArabic . ' • ' . $yearsLabel . ')',
-                    'prayer_phrase' => $prayerPhrase,
+                    'prayer_phrase' => $isFemale
+                        ? 'رحمها الله وأسكنها فسيح جناته • الفاتحة والدعاء لها'
+                        : 'رحمه الله وأسكنه فسيح جناته • الفاتحة والدعاء له',
                     'day_of_month' => (int) $p['day'],
                     'year' => (int) $p['year'],
                     'edit_url' => $rec['edit_url'],
-                    'prayer_url' => route('send.notification', array_filter([
-                        'memorial_name' => $rec['name'],
-                        'memorial_date' => $formattedNumericDate,
-                        'memorial_years' => $yearsLabel,
-                        'memorial_block' => $rec['block'] !== '' ? $rec['block'] : null,
-                    ])),
+                    'prayer_url' => $prayerUrl,
                 ];
 
                 if ($isToday) {
-                    $todayItems[] = $entry;
+                    $todayChapterItems[] = [
+                        'scope' => 'today',
+                        'is_today' => true,
+                        'gender' => $rec['gender'],
+                        'badge' => 'في مثل هذا اليوم',
+                        'lead_phrase' => $isFemale
+                            ? 'انتقلت إلى رحمة الله تعالى المغفور لها بإذن الله'
+                            : 'انتقل إلى رحمة الله تعالى المغفور له بإذن الله',
+                        'name' => $rec['name'],
+                        'date_phrase' => '(' . $fullDateArabic . ' • ' . $yearsLabel . ')',
+                        'prayer_phrase' => $isFemale
+                            ? 'نسألكم قراءة الفاتحة والدعاء لروحها الطاهرة بالرحمة والمغفرة'
+                            : 'نسألكم قراءة الفاتحة والدعاء لروحه الطاهرة بالرحمة والمغفرة',
+                        'day_of_month' => (int) $p['day'],
+                        'year' => (int) $p['year'],
+                        'edit_url' => $rec['edit_url'],
+                        'prayer_url' => $prayerUrl,
+                    ];
+
+                    $monthTodayAsMonthItems[] = $monthFormattedEntry;
                 } else {
-                    $monthItems[] = $entry;
+                    $monthOtherDaysItems[] = $monthFormattedEntry;
                 }
             }
 
-            // Sort Today items by most recent year first
-            usort($todayItems, fn (array $a, array $b) => ($b['year'] <=> $a['year']) ?: strcmp($a['name'], $b['name']));
+            usort($todayChapterItems, fn (array $a, array $b) => ($b['year'] <=> $a['year']) ?: strcmp($a['name'], $b['name']));
+            usort($monthTodayAsMonthItems, fn (array $a, array $b) => ($b['year'] <=> $a['year']) ?: strcmp($a['name'], $b['name']));
 
-            // Sort Month items smartly around current day:
-            // Upcoming days of this month (day > currentDay) ascending, then recent past days of this month descending
-            usort($monthItems, function (array $a, array $b) use ($currentDay): int {
+            // Sort other days of the month: upcoming days ascending, then recent past days descending
+            usort($monthOtherDaysItems, function (array $a, array $b) use ($currentDay): int {
                 $aUpcoming = $a['day_of_month'] > $currentDay;
                 $bUpcoming = $b['day_of_month'] > $currentDay;
                 if ($aUpcoming !== $bUpcoming) {
@@ -263,15 +294,18 @@ class RemembranceTickerService
                 return ($b['day_of_month'] <=> $a['day_of_month']) ?: ($b['year'] <=> $a['year']);
             });
 
-            $combined = array_merge($todayItems, $monthItems);
+            // All anniversaries of the current month (other days first so transition from Today doesn't repeat immediately, then Today's items)
+            $allMonthChapterItems = array_merge($monthOtherDaysItems, $monthTodayAsMonthItems);
 
             return [
                 'today_date_label' => $currentDay . ' ' . $monthName . ' ' . $today->year . 'م',
                 'month_name' => $monthName,
-                'today_count' => count($todayItems),
-                'month_count' => count($monthItems),
-                'total_count' => count($combined),
-                'items' => $combined,
+                'today_count' => count($todayChapterItems),
+                'month_count' => count($allMonthChapterItems),
+                'total_count' => count($allMonthChapterItems),
+                'today_items' => $todayChapterItems,
+                'month_items' => $allMonthChapterItems,
+                'items' => array_merge($todayChapterItems, $monthOtherDaysItems),
             ];
         } catch (\Throwable $e) {
             return $emptyPayload;
@@ -283,7 +317,6 @@ class RemembranceTickerService
      */
     public static function normalizeArabicKey(string $name): string
     {
-        // Strip parenthetical annotations such as "(زوج ...)" for matching core person name
         $core = trim((string) preg_replace('/\(.*?\)/u', '', $name));
         if ($core === '') {
             $core = $name;
@@ -299,7 +332,6 @@ class RemembranceTickerService
      */
     public static function detectArabicGender(string $fullName): string
     {
-        // 1. Explicit parenthetical kinship cues at the start of parentheses
         if (preg_match('/\(\s*(زوجة|زوجه|حرم|والدة|والده|أم|ام|ابنة|ابنه|بنت|أخت|اخت|عمة|عمه|خالة|خاله)\b/u', $fullName)) {
             return 'female';
         }
@@ -307,7 +339,6 @@ class RemembranceTickerService
             return 'male';
         }
 
-        // 2. Strip parenthetical notes & honorific titles to isolate the given first name
         $clean = trim((string) preg_replace('/\(.*?\)/u', '', $fullName));
         $clean = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}ـ]/u', '', $clean);
 
@@ -326,7 +357,6 @@ class RemembranceTickerService
         $normFirst = str_replace(['أ', 'إ', 'آ'], 'ا', $firstToken);
         $normFirstH = str_replace('ة', 'ه', $normFirst);
 
-        // Handle concatenated "اسيةعبدالله" edge case
         if (mb_strpos($normFirst, 'اسيه') === 0 || mb_strpos($normFirst, 'اسية') === 0) {
             return 'female';
         }
@@ -339,7 +369,6 @@ class RemembranceTickerService
             return 'female';
         }
 
-        // Ends with Taa Marbuta (ة)
         if (mb_substr($firstToken, -1) === 'ة') {
             return 'female';
         }
@@ -350,7 +379,7 @@ class RemembranceTickerService
     /**
      * Format elapsed years in grammatically accurate Arabic.
      */
-    private static function formatYearsElapsed(int $years): string
+    public static function formatYearsElapsed(int $years): string
     {
         if ($years <= 0) {
             return 'هذا العام';

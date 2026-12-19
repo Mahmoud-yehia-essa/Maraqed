@@ -1,10 +1,9 @@
 @php
     $tickerData = $remembranceTicker ?? \App\Services\RemembranceTickerService::buildTickerPayload();
-    $tItems = $tickerData['items'] ?? [];
-    $tTodayItems = array_values(array_filter($tItems, fn ($i) => !empty($i['is_today'])));
-    $tMonthItems = array_values(array_filter($tItems, fn ($i) => empty($i['is_today'])));
-    $tTodayCount = count($tTodayItems);
-    $tMonthCount = count($tMonthItems);
+    $tTodayItems = $tickerData['today_items'] ?? [];
+    $tMonthItems = $tickerData['month_items'] ?? [];
+    $tTodayCount = (int) ($tickerData['today_count'] ?? count($tTodayItems));
+    $tMonthCount = (int) ($tickerData['month_count'] ?? count($tMonthItems));
     $tMonthName = $tickerData['month_name'] ?? '';
     $initialChapter = $tTodayCount > 0 ? 'today' : 'month';
     $initialRenderItems = $initialChapter === 'today' ? $tTodayItems : $tMonthItems;
@@ -593,9 +592,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!barEl || !viewportEl || !stageEl || !trackEl) return;
 
-    const allItems = Array.isArray(tickerPayload.items) ? tickerPayload.items : [];
-    const todayItems = allItems.filter(function (it) { return Boolean(it.is_today); });
-    const monthItems = allItems.filter(function (it) { return !it.is_today; });
+    const todayItems = Array.isArray(tickerPayload.today_items)
+        ? tickerPayload.today_items
+        : (Array.isArray(tickerPayload.items) ? tickerPayload.items.filter(function (it) { return Boolean(it.is_today); }) : []);
+    const monthItems = Array.isArray(tickerPayload.month_items)
+        ? tickerPayload.month_items
+        : (Array.isArray(tickerPayload.items) ? tickerPayload.items : []);
     const monthName = tickerPayload.month_name || 'الشهر';
 
     // Determine available chapters in order: Today first, then Month

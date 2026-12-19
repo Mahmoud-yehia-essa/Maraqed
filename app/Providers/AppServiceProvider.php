@@ -27,7 +27,9 @@ class AppServiceProvider extends ServiceProvider
         });
 
         View::composer('admin.include.remembrance_ticker', function ($view) {
-            $view->with('remembranceTicker', RemembranceTickerService::buildTickerPayload());
+            if (!array_key_exists('remembranceTicker', $view->getData())) {
+                $view->with('remembranceTicker', RemembranceTickerService::buildTickerPayload());
+            }
         });
     }
 }

@@ -564,8 +564,9 @@ class DashboardController extends Controller
             'total_landmarks' => count($mapBlocks),
         ];
 
-        // ===== Remembrance Digest («ذكرى الوفاء — رحلوا في مثل هذا اليوم / الأسبوع / الشهر») =====
+        // ===== Remembrance Digest & Top Ticker (Single Unified Pool so counts match 100%) =====
         $remembranceDigest = $this->buildRemembranceDigest($allTombsForMap, $familyMembers);
+        $remembranceTicker = \App\Services\RemembranceTickerService::buildTickerPayload($allTombsForMap, $familyMembers);
 
         // Preserve legacy variable names in case any partial inspects them
         $users = $recentUsers;
@@ -595,6 +596,7 @@ class DashboardController extends Controller
             'missingGpsTombs',
             'suspectGpsTombs',
             'remembranceDigest',
+            'remembranceTicker',
             'users',
             'tombs',
             'blocks'
@@ -769,98 +771,13 @@ class DashboardController extends Controller
      */
     private function buildRemembranceDigest($tombs, $familyMembers): array
     {
-        $arabicMonths = [
-            1 => 'يناير', 2 => 'فبراير', 3 => 'مارس', 4 => 'أبريل',
-            5 => 'مايو', 6 => 'يونيو', 7 => 'يوليو', 8 => 'أغسطس',
-            9 => 'سبتمبر', 10 => 'أكتوبر', 11 => 'نوفمبر', 12 => 'ديسمبر',
-        ];
+        $arabicMonths = \App\Services\RemembranceTickerService::ARABIC_MONTHS;
 
         $now = Carbon::now();
         $today = $now->copy()->startOfDay();
 
-        $normalizeName = function (string $name): string {
-            $s = preg_replace('/[\x{064B}-\x{065F}\x{0670}ـ]/u', '', mb_strtolower(trim($name)));
-            $s = str_replace(['أ', 'إ', 'آ'], 'ا', (string) $s);
-            $s = str_replace(['ة', 'ى'], ['ه', 'ي'], $s);
-            return preg_replace('/\s+/u', ' ', trim($s)) ?: '';
-        };
-
-        $formatYears = function (int $years): string {
-            if ($years <= 0) {
-                return 'هذا العام';
-            }
-            if ($years === 1) {
-                return 'منذ عام واحد';
-            }
-            if ($years === 2) {
-                return 'منذ عامين';
-            }
-            if ($years <= 10) {
-                return "منذ {$years} أعوام";
-            }
-            return "منذ {$years} عاماً";
-        };
-
-        // Pool merged records keyed by normalized name (prevent duplicates across Tombs + Family Tree)
-        $pool = [];
-
-        foreach ($tombs as $t) {
-            $name = trim((string) ($t->Name ?? ''));
-            if ($name === '') {
-                continue;
-            }
-            $parsed = $this->parseFlexibleDeathDate($t->DeathDate ?? null);
-            if ($parsed === null || ($parsed['month'] === 1 && $parsed['day'] === 1)) {
-                continue;
-            }
-            $key = $normalizeName($name);
-            if ($key === '') {
-                continue;
-            }
-            $pool[$key] = [
-                'name' => $name,
-                'source' => 'tomb',
-                'source_label' => 'المراقد',
-                'block' => trim((string) ($t->BlockNumber ?? '')),
-                'parsed' => $parsed,
-                'edit_url' => route('edit.tomb', $t->id),
-            ];
-        }
-
-        foreach ($familyMembers as $m) {
-            if (!$m->is_deceased || empty($m->death_date)) {
-                continue;
-            }
-            $name = trim((string) ($m->full_name ?? ''));
-            if ($name === '') {
-                continue;
-            }
-            $parsed = $this->parseFlexibleDeathDate((string) $m->death_date);
-            if ($parsed === null) {
-                continue;
-            }
-            // Skip approximate year-only imports stored as YYYY-01-01 so Jan 1 stays accurate
-            if ($parsed['month'] === 1 && $parsed['day'] === 1) {
-                continue;
-            }
-            $key = $normalizeName($name);
-            if ($key === '') {
-                continue;
-            }
-            if (isset($pool[$key])) {
-                $pool[$key]['source'] = 'both';
-                $pool[$key]['source_label'] = 'المراقد والشجرة';
-            } else {
-                $pool[$key] = [
-                    'name' => $name,
-                    'source' => 'family_tree',
-                    'source_label' => 'شجرة العائلة',
-                    'block' => '',
-                    'parsed' => $parsed,
-                    'edit_url' => route('edit.family.member', $m->id),
-                ];
-            }
-        }
+        // Shared single source-of-truth pool across Tombs & Family Tree
+        $pool = \App\Services\RemembranceTickerService::buildUnifiedDeceasedPool($tombs, $familyMembers);
 
         $todayItems = [];
         $weekItems = [];
@@ -877,7 +794,7 @@ class DashboardController extends Controller
             $daysUntil = (int) $today->diffInDays($annivNext, false);
             $yearsElapsed = max(0, $today->year - $p['year']);
             $formattedDate = sprintf('%02d/%02d/%04d', $p['day'], $p['month'], $p['year']);
-            $yearsLabel = $formatYears($yearsElapsed);
+            $yearsLabel = \App\Services\RemembranceTickerService::formatYearsElapsed($yearsElapsed);
 
             if ($daysUntil === 0) {
                 $timingLabel = 'اليوم';
