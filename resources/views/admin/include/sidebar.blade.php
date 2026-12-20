@@ -25,11 +25,7 @@
 
         <li>
             <a href="javascript:;" class="has-arrow">
-                <div class="parent-icon">
-                    <ion-icon name="person-outline"></ion-icon>
-
-                </i>
-                </div>
+                <div class="parent-icon"><i class="bx bx-user"></i></div>
 
                 <div class="menu-title"> إدارة المستخدمين</div>
             </a>
@@ -131,13 +127,16 @@
             </ul>
         </li>
 
-
+        <li>
+            <a href="{{ route('remembrance.calendar') }}">
+                <div class="parent-icon"><i class="bx bx-calendar-heart"></i></div>
+                <div class="menu-title">رزنامة ذكرى الوفيات</div>
+            </a>
+        </li>
 
         <li>
             <a href="javascript:;" class="has-arrow">
-                <div class="parent-icon">
-                    <ion-icon name="notifications-outline"></ion-icon>
-                </div>
+                <div class="parent-icon"><i class="bx bx-bell"></i></div>
 
                 <div class="menu-title">ادارة الإشعارات</div>
             </a>
@@ -145,6 +144,14 @@
                 <li> <a href="{{route('all.notification')}}"><i class='bx bx-radio-circle'></i>عرض الاشعارات</a>
                 </li>
                 <li> <a href="{{route('send.notification')}}"><i class='bx bx-radio-circle'></i>ارسال اشعار جديد</a>
+                </li>
+                <li>
+                    <a href="{{route('scheduled.notifications')}}">
+                        <i class='bx bx-radio-circle'></i>الإشعارات المجدولة
+                        @if(!empty($sidebarScheduledCount) && $sidebarScheduledCount > 0)
+                            <span class="badge rounded-pill bg-warning text-dark ms-auto">{{ $sidebarScheduledCount }}</span>
+                        @endif
+                    </a>
                 </li>
 
 
@@ -157,9 +164,7 @@
 
         <li>
             <a href="javascript:;" class="has-arrow">
-                <div class="parent-icon">
-<ion-icon name="phone-portrait-outline"></ion-icon>
-                </div>
+                <div class="parent-icon"><i class="bx bx-mobile-alt"></i></div>
 
                 <div class="menu-title">ادارة التطبيق</div>
             </a>
@@ -173,6 +178,16 @@
 
 
             </ul>
+        </li>
+
+        <li>
+            <a href="{{ route('ai.agent.studio') }}">
+                <div class="parent-icon"><i class="bx bx-bot"></i></div>
+                <div class="menu-title">
+                    المساعد الذكي
+                    <span class="badge rounded-pill ms-1" style="background:#fef3c7;color:#78350f;border:1px solid #f59e0b;font-size:10px;font-weight:800;vertical-align:middle;">تجريبي</span>
+                </div>
+            </a>
         </li>
 
 {{--
@@ -227,9 +242,7 @@
 
         <li>
             <a href="javascript:;" class="has-arrow">
-                <div class="parent-icon">
-                    <ion-icon name="notifications-outline"></ion-icon>
-                </div>
+                <div class="parent-icon"><i class="bx bx-bell"></i></div>
 
                 <div class="menu-title">ادارة الإشعارات</div>
             </a>
@@ -237,6 +250,14 @@
                 <li> <a href="{{route('all.notification')}}"><i class='bx bx-radio-circle'></i>عرض الاشعارات</a>
                 </li>
                 <li> <a href="{{route('send.notification')}}"><i class='bx bx-radio-circle'></i>ارسال اشعار جديد</a>
+                </li>
+                <li>
+                    <a href="{{route('scheduled.notifications')}}">
+                        <i class='bx bx-radio-circle'></i>الإشعارات المجدولة
+                        @if(!empty($sidebarScheduledCount) && $sidebarScheduledCount > 0)
+                            <span class="badge rounded-pill bg-warning text-dark ms-auto">{{ $sidebarScheduledCount }}</span>
+                        @endif
+                    </a>
                 </li>
 
 
@@ -249,9 +270,7 @@
 
         <li>
             <a href="javascript:;" class="has-arrow">
-                <div class="parent-icon">
-<ion-icon name="phone-portrait-outline"></ion-icon>
-                </div>
+                <div class="parent-icon"><i class="bx bx-mobile-alt"></i></div>
 
                 <div class="menu-title">ادارة التطبيق</div>
             </a>

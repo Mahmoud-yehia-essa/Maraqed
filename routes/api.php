@@ -9,6 +9,7 @@ use App\Http\Controllers\BlockController;
 use App\Http\Controllers\AppVersionController;
 use App\Http\Controllers\FamilyTreeController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\AiAgentController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -87,6 +88,9 @@ Route::post('/update/notification/userView',[NotificationController::class,'Upda
 Route::get('/family-tree', [FamilyTreeController::class, 'getFamilyTreeApi']);
 Route::post('/get/family-tree', [FamilyTreeController::class, 'getFamilyTreeApi']);
 Route::post('/family-tree/submit-request', [FamilyTreeController::class, 'submitUpdateRequestApi']);
+
+Route::get('/ai-assistant/config', [AiAgentController::class, 'mobileConfigApi']);
+Route::post('/ai-assistant/ask', [AiAgentController::class, 'mobileAskApi']);
 
 
 

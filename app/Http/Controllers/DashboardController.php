@@ -365,6 +365,12 @@ class DashboardController extends Controller
         if ($hasTombsTable && Schema::hasColumn('tombs', 'TombPlace')) {
             $tombMapCols[] = 'TombPlace';
         }
+        if ($hasTombsTable && Schema::hasColumn('tombs', 'Photo2')) {
+            $tombMapCols[] = 'Photo2';
+        }
+        if ($hasTombsTable && Schema::hasColumn('tombs', 'DeathPhoto')) {
+            $tombMapCols[] = 'DeathPhoto';
+        }
 
         $allTombsForMap = $hasTombsTable
             ? Tomb::select($tombMapCols)
@@ -564,8 +570,28 @@ class DashboardController extends Controller
             'total_landmarks' => count($mapBlocks),
         ];
 
-        // ===== Remembrance Digest & Top Ticker (Single Unified Pool so counts match 100%) =====
-        $remembranceDigest = $this->buildRemembranceDigest($allTombsForMap, $familyMembers);
+        // ===== Scheduled Notifications & Auto-Dispatch Due Items =====
+        \App\Services\ScheduledNotificationService::ensureSchema();
+        \App\Services\ScheduledNotificationService::dispatchDueNotifications();
+
+        $scheduledNotifications = Schema::hasTable('scheduled_notifications')
+            ? \App\Models\ScheduledNotification::orderByRaw("CASE WHEN status IN ('pending', 'sending') THEN 0 WHEN status = 'paused' THEN 1 ELSE 2 END ASC")
+                ->orderByRaw("CASE WHEN status IN ('pending', 'paused', 'sending') THEN scheduled_at END ASC")
+                ->orderByDesc('id')
+                ->limit(12)
+                ->get()
+            : collect();
+
+        $scheduledByMemorialKey = [];
+        foreach ($scheduledNotifications as $sn) {
+            if (!empty($sn->memorial_key) && in_array($sn->status, ['pending', 'paused'], true)) {
+                $scheduledByMemorialKey[$sn->memorial_key] = $sn;
+            }
+        }
+
+        // ===== Remembrance Digest, 48h Proactive Alerts & Top Ticker (Single Unified Pool) =====
+        $remembranceDigest = $this->buildRemembranceDigest($allTombsForMap, $familyMembers, $scheduledByMemorialKey);
+        $upcoming48hAlerts = $remembranceDigest['upcoming_48h'] ?? [];
         $remembranceTicker = \App\Services\RemembranceTickerService::buildTickerPayload($allTombsForMap, $familyMembers);
 
         // Preserve legacy variable names in case any partial inspects them
@@ -596,6 +622,8 @@ class DashboardController extends Controller
             'missingGpsTombs',
             'suspectGpsTombs',
             'remembranceDigest',
+            'upcoming48hAlerts',
+            'scheduledNotifications',
             'remembranceTicker',
             'users',
             'tombs',
@@ -769,7 +797,7 @@ class DashboardController extends Controller
      * Builds «ذكرى الوفاء» (Today / This Week / This Month) from both Tombs & Family Tree,
      * deduplicated cleanly by normalized Arabic name.
      */
-    private function buildRemembranceDigest($tombs, $familyMembers): array
+    private function buildRemembranceDigest($tombs, $familyMembers, array $scheduledByMemorialKey = []): array
     {
         $arabicMonths = \App\Services\RemembranceTickerService::ARABIC_MONTHS;
 
@@ -780,6 +808,7 @@ class DashboardController extends Controller
         $pool = \App\Services\RemembranceTickerService::buildUnifiedDeceasedPool($tombs, $familyMembers);
 
         $todayItems = [];
+        $upcoming48hItems = [];
         $weekItems = [];
         $monthItems = [];
 
@@ -794,6 +823,7 @@ class DashboardController extends Controller
             $daysUntil = (int) $today->diffInDays($annivNext, false);
             $yearsElapsed = max(0, $today->year - $p['year']);
             $formattedDate = sprintf('%02d/%02d/%04d', $p['day'], $p['month'], $p['year']);
+            $targetDateIso = $annivNext->format('Y-m-d');
             $yearsLabel = \App\Services\RemembranceTickerService::formatYearsElapsed($yearsElapsed);
 
             if ($daysUntil === 0) {
@@ -808,26 +838,48 @@ class DashboardController extends Controller
                 $timingLabel = $p['day'] . ' ' . ($arabicMonths[$p['month']] ?? '');
             }
 
+            $baseParams = array_filter([
+                'memorial_name' => $rec['name'],
+                'memorial_date' => $formattedDate,
+                'memorial_years' => $yearsLabel,
+                'memorial_block' => $rec['block'] !== '' ? $rec['block'] : null,
+                'tomb_id' => $rec['tomb_id'] ?? null,
+                'member_id' => $rec['member_id'] ?? null,
+                'gender' => $rec['gender'] ?? null,
+            ]);
+
+            $normKey = $rec['norm_key'] ?? \App\Services\RemembranceTickerService::normalizeArabicKey($rec['name']);
+            $linkedSched = $scheduledByMemorialKey[$normKey] ?? null;
+
             $entry = [
+                'norm_key' => $normKey,
                 'name' => $rec['name'],
+                'gender' => $rec['gender'] ?? 'male',
                 'source_label' => $rec['source_label'],
                 'block' => $rec['block'],
+                'photo_url' => $rec['photo_url'] ?? null,
                 'formatted_date' => $formattedDate,
+                'day_month_arabic' => $p['day'] . ' ' . ($arabicMonths[$p['month']] ?? ''),
+                'target_date_iso' => $targetDateIso,
                 'years_label' => $yearsLabel,
                 'days_until' => $daysUntil,
                 'timing_label' => $timingLabel,
                 'day_of_month' => $p['day'],
+                'is_scheduled' => $linkedSched !== null,
+                'scheduled_status' => $linkedSched ? $linkedSched->status : null,
                 'edit_url' => $rec['edit_url'],
-                'prayer_url' => route('send.notification', array_filter([
-                    'memorial_name' => $rec['name'],
-                    'memorial_date' => $formattedDate,
-                    'memorial_years' => $yearsLabel,
-                    'memorial_block' => $rec['block'] !== '' ? $rec['block'] : null,
+                'prayer_url' => route('send.notification', $baseParams),
+                'schedule_url' => route('send.notification', array_merge($baseParams, [
+                    'schedule_mode' => 1,
+                    'target_date' => $targetDateIso,
                 ])),
             ];
 
             if ($daysUntil === 0) {
                 $todayItems[] = $entry;
+            }
+            if ($daysUntil >= 1 && $daysUntil <= 2) {
+                $upcoming48hItems[] = $entry;
             }
             if ($daysUntil >= 0 && $daysUntil <= 7) {
                 $weekItems[] = $entry;
@@ -838,6 +890,7 @@ class DashboardController extends Controller
         }
 
         usort($todayItems, fn ($a, $b) => strcmp($a['name'], $b['name']));
+        usort($upcoming48hItems, fn ($a, $b) => ($a['days_until'] <=> $b['days_until']) ?: strcmp($a['name'], $b['name']));
         usort($weekItems, fn ($a, $b) => ($a['days_until'] <=> $b['days_until']) ?: strcmp($a['name'], $b['name']));
         usort($monthItems, fn ($a, $b) => ($a['days_until'] <=> $b['days_until']) ?: ($a['day_of_month'] <=> $b['day_of_month']));
 
@@ -848,6 +901,7 @@ class DashboardController extends Controller
             'month_name' => $arabicMonths[(int) $today->month] ?? '',
             'default_tab' => $defaultTab,
             'today' => $todayItems,
+            'upcoming_48h' => $upcoming48hItems,
             'week' => $weekItems,
             'month' => $monthItems,
             'total_parsed' => count($pool),

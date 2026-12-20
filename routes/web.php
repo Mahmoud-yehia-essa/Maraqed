@@ -12,6 +12,9 @@ use App\Http\Controllers\AppVersionController;
 use App\Http\Controllers\FamilyTreeController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\AdminBellController;
+use App\Http\Controllers\ScheduledNotificationController;
+use App\Http\Controllers\RemembranceCalendarController;
+use App\Http\Controllers\AiAgentController;
 
 // Route::get('/', function () {
 //     return view('welcome');
@@ -274,6 +277,8 @@ Route::controller(FamilyTreeController::class)->middleware(['checkUserRole','aut
     Route::post('/add/family-member', 'storeFamilyMember')->name('store.family.member');
     Route::get('/family-member/edit/{id}', 'editFamilyMember')->name('edit.family.member');
     Route::post('/family-member/edit', 'updateFamilyMember')->name('update.family.member');
+    Route::post('/family-member/{id}/quick-photo', 'updateMemberPhotoAjax')->name('quick.photo.family.member');
+    Route::post('/family-member/{id}/delete-photo', 'deleteMemberPhotoAjax')->name('delete.photo.family.member');
     Route::get('/family-member/active/{id}', 'memberActive')->name('active.family.member');
     Route::get('/family-member/inactive/{id}', 'memberInactive')->name('inactive.family.member');
     Route::get('/family-member/delete/{id}', 'deleteFamilyMember')->name('delete.family.member');
@@ -297,6 +302,32 @@ Route::controller(AdminBellController::class)->middleware(['checkUserRole', 'aut
     Route::post('/admin/bell/dismiss-all', 'dismissAll')->name('admin.bell.dismiss.all');
     Route::post('/admin/bell/activate-user/{id}', 'quickActivateUser')->name('admin.bell.activate.user');
     Route::post('/admin/bell/approve-tree/{id}', 'quickApproveTreeRequest')->name('admin.bell.approve.tree');
+});
+
+Route::controller(ScheduledNotificationController::class)->middleware(['checkUserRole', 'auth'])->group(function () {
+    Route::get('/scheduled/notifications', 'index')->name('scheduled.notifications');
+    Route::post('/scheduled/notifications/{id}/update', 'updateSchedule')->name('scheduled.notification.update');
+    Route::post('/scheduled/notifications/{id}/toggle-pause', 'togglePause')->name('scheduled.notification.toggle');
+    Route::post('/scheduled/notifications/{id}/send-now', 'sendNow')->name('scheduled.notification.send.now');
+    Route::post('/scheduled/notifications/{id}/delete', 'destroy')->name('scheduled.notification.delete');
+    Route::post('/admin/scheduled-notifications/dispatch-due', 'dispatchDueAjax')->name('scheduled.notification.dispatch.due');
+});
+
+Route::controller(RemembranceCalendarController::class)->middleware(['checkUserRole', 'auth'])->group(function () {
+    Route::get('/remembrance/calendar', 'index')->name('remembrance.calendar');
+    Route::post('/remembrance/calendar/bulk-schedule', 'bulkSchedule')->name('remembrance.calendar.bulk');
+    Route::post('/remembrance/calendar/clear-month', 'clearMonthSchedule')->name('remembrance.calendar.clear.month');
+});
+
+Route::controller(AiAgentController::class)->middleware(['checkUserRole', 'auth'])->group(function () {
+    Route::get('/ai-agent/studio', 'studio')->name('ai.agent.studio');
+    Route::post('/ai-agent/simulate', 'simulateAsk')->name('ai.agent.simulate');
+    Route::post('/ai-agent/test-gemini', 'testGeminiConnection')->name('ai.agent.test.gemini');
+    Route::post('/ai-agent/settings', 'updateSettings')->name('ai.agent.settings.save');
+    Route::post('/ai-agent/knowledge', 'storeKnowledge')->name('ai.agent.knowledge.store');
+    Route::post('/ai-agent/knowledge/{id}/toggle', 'toggleKnowledge')->name('ai.agent.knowledge.toggle');
+    Route::post('/ai-agent/knowledge/{id}/delete', 'deleteKnowledge')->name('ai.agent.knowledge.delete');
+    Route::post('/ai-agent/logs/clear', 'clearLogs')->name('ai.agent.logs.clear');
 });
 
 

@@ -71,23 +71,36 @@ class RemembranceTickerService
         }
 
         if ($tombs === null) {
-            $tombs = Schema::hasTable('tombs')
-                ? Tomb::whereNotNull('DeathDate')
+            $tCols = ['id', 'Name', 'BlockNumber', 'DeathDate'];
+            if (Schema::hasTable('tombs')) {
+                if (Schema::hasColumn('tombs', 'Photo2')) {
+                    $tCols[] = 'Photo2';
+                }
+                if (Schema::hasColumn('tombs', 'DeathPhoto')) {
+                    $tCols[] = 'DeathPhoto';
+                }
+                $tombs = Tomb::whereNotNull('DeathDate')
                     ->where('DeathDate', '!=', '')
-                    ->select('id', 'Name', 'BlockNumber', 'DeathDate')
+                    ->select($tCols)
                     ->orderByDesc('id')
-                    ->get()
-                : collect();
+                    ->get();
+            } else {
+                $tombs = collect();
+            }
         }
 
         $genderByNormName = [];
+        $memberByNormName = [];
         foreach ($familyMembers as $fm) {
             if (isset($fm->is_deceased) && !$fm->is_deceased) {
                 continue;
             }
             $norm = self::normalizeArabicKey((string) ($fm->full_name ?? ''));
-            if ($norm !== '' && in_array($fm->gender ?? null, ['male', 'female'], true)) {
-                $genderByNormName[$norm] = $fm->gender;
+            if ($norm !== '') {
+                $memberByNormName[$norm] = $fm;
+                if (in_array($fm->gender ?? null, ['male', 'female'], true)) {
+                    $genderByNormName[$norm] = $fm->gender;
+                }
             }
         }
 
@@ -113,13 +126,23 @@ class RemembranceTickerService
                 continue;
             }
 
+            $matchedMember = $memberByNormName[$key] ?? null;
+            $photos = ScheduledNotificationService::resolveDeceasedPhotos($t, $matchedMember);
+
             $pool[$key] = [
+                'norm_key' => $key,
                 'name' => $name,
                 'gender' => $genderByNormName[$key] ?? self::detectArabicGender($name),
                 'source' => 'tomb',
                 'source_label' => 'المراقد',
+                'tomb_id' => (int) $t->id,
+                'member_id' => $matchedMember ? (int) $matchedMember->id : null,
                 'block' => trim((string) ($t->BlockNumber ?? '')),
                 'parsed' => $parsed,
+                'photo_url' => $photos['primary_url'],
+                'photo_label' => $photos['primary_label'],
+                'portrait_url' => $photos['portrait_url'],
+                'headstone_url' => $photos['headstone_url'],
                 'edit_url' => route('edit.tomb', $t->id),
             ];
         }
@@ -156,17 +179,26 @@ class RemembranceTickerService
             if (isset($pool[$key])) {
                 $pool[$key]['source'] = 'both';
                 $pool[$key]['source_label'] = 'المراقد والشجرة';
+                $pool[$key]['member_id'] = (int) $m->id;
                 if (in_array($m->gender ?? null, ['male', 'female'], true)) {
                     $pool[$key]['gender'] = $m->gender;
                 }
             } else {
+                $photos = ScheduledNotificationService::resolveDeceasedPhotos(null, $m);
                 $pool[$key] = [
+                    'norm_key' => $key,
                     'name' => $name,
                     'gender' => $explicitGender,
                     'source' => 'family_tree',
                     'source_label' => 'شجرة العائلة',
+                    'tomb_id' => null,
+                    'member_id' => (int) $m->id,
                     'block' => '',
                     'parsed' => $parsed,
+                    'photo_url' => $photos['primary_url'],
+                    'photo_label' => $photos['primary_label'],
+                    'portrait_url' => $photos['portrait_url'],
+                    'headstone_url' => $photos['headstone_url'],
                     'edit_url' => route('edit.family.member', $m->id),
                 ];
             }
@@ -231,6 +263,9 @@ class RemembranceTickerService
                     'memorial_date' => $formattedNumericDate,
                     'memorial_years' => $yearsLabel,
                     'memorial_block' => $rec['block'] !== '' ? $rec['block'] : null,
+                    'tomb_id' => $rec['tomb_id'] ?? null,
+                    'member_id' => $rec['member_id'] ?? null,
+                    'gender' => $rec['gender'] ?? null,
                 ]));
 
                 $monthFormattedEntry = [

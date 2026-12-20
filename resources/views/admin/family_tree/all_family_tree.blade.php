@@ -12,6 +12,143 @@
 .ft-female { background:#d63384; color:#fff; }
 .ft-alive { background:#e8f7ee; color:#198754; border:1px solid #b7ebcd; }
 .ft-children-ul { list-style:none; padding-right:20px; margin-top:7px; margin-right:12px; border-right:2px dashed #cbd5e1; }
+
+/* Inline Family Tree Photo Cell & Instant Editor */
+.ft-photo-td {
+    width: 78px;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.ft-photo-widget {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    margin: 0 auto;
+    border-radius: 11px;
+    transition: all 0.18s ease;
+}
+
+.ft-photo-widget.has-photo {
+    border: 1.5px solid #c9d8da;
+    background: #ffffff;
+    box-shadow: 0 3px 9px rgba(15, 41, 46, 0.1);
+}
+
+.ft-photo-widget.has-photo:hover {
+    border-color: #d4af37;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px rgba(15, 41, 46, 0.16);
+}
+
+.ft-photo-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 9.5px;
+    cursor: pointer;
+    display: block;
+}
+
+.ft-photo-cam-btn {
+    position: absolute;
+    bottom: -5px;
+    left: -5px;
+    width: 23px;
+    height: 23px;
+    border-radius: 50%;
+    background: #0f292e;
+    color: #ffe58f;
+    border: 1.5px solid #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+    z-index: 2;
+}
+
+.ft-photo-cam-btn:hover {
+    background: #d4af37;
+    color: #091a1e;
+    transform: scale(1.1);
+}
+
+.ft-photo-widget.no-photo {
+    border: 1.5px dashed #cbd5e1;
+    background: #f8fafc;
+    color: #64748b;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    cursor: pointer;
+}
+
+.ft-photo-widget.no-photo:hover {
+    border-color: #17464a;
+    border-style: solid;
+    background: #eef6f6;
+    color: #0f292e;
+}
+
+.ft-photo-widget.no-photo i {
+    font-size: 19px;
+    line-height: 1;
+}
+
+.ft-photo-widget.no-photo span {
+    font-size: 9.5px;
+    font-weight: 700;
+}
+
+.ft-photo-widget.is-dragover {
+    border: 2px solid #d4af37 !important;
+    background: #fef9e7 !important;
+    transform: scale(1.06);
+}
+
+.ft-photo-widget.is-uploading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+    background: rgba(15, 41, 46, 0.68);
+    z-index: 3;
+}
+
+.ft-photo-spinner {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: #ffe58f;
+    font-size: 20px;
+    z-index: 4;
+}
+
+.ft-photo-widget.is-uploading .ft-photo-spinner {
+    display: flex;
+}
+
+.ft-photo-saved-flash {
+    animation: ftPhotoSavedPulse 1.1s ease;
+}
+
+@keyframes ftPhotoSavedPulse {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+    70% { box-shadow: 0 0 0 9px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+#ftQuickPhotoModal .modal-title {
+    color: #ffffff !important;
+}
 </style>
 
 <!--breadcrumb-->
@@ -185,6 +322,7 @@
                                 <th>اللون</th>
                                 <th>الأبناء</th>
                                 <th>الإجراء</th>
+                                <th class="text-center">الصورة</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -192,6 +330,8 @@
                                 @php
                                     $parentObj = $item->parent_id ? ($memberById[$item->parent_id] ?? null) : null;
                                     $directKidsCount = isset($childrenByParent[$item->id]) ? count($childrenByParent[$item->id]) : 0;
+                                    $hasMemberPhoto = !empty($item->photo) && is_file(public_path('family_tree_photos/' . $item->photo));
+                                    $memberPhotoUrl = $hasMemberPhoto ? url('family_tree_photos/' . $item->photo) : '';
                                 @endphp
                                 <tr>
                                     <td>{{ $item->id }}</td>
@@ -260,10 +400,83 @@
                                             </a>
                                         </div>
                                     </td>
+                                    <td class="ft-photo-td"
+                                        data-ft-photo-td="{{ $item->id }}"
+                                        data-member-name="{{ $item->full_name }}"
+                                        data-photo-url="{{ $memberPhotoUrl }}"
+                                        data-order="{{ $hasMemberPhoto ? 1 : 0 }}">
+                                        @if($hasMemberPhoto)
+                                            <div class="ft-photo-widget has-photo" data-ft-drop-zone="{{ $item->id }}">
+                                                <img src="{{ $memberPhotoUrl }}"
+                                                     alt="{{ $item->full_name }}"
+                                                     class="ft-photo-thumb"
+                                                     loading="lazy"
+                                                     data-ft-open-modal="{{ $item->id }}"
+                                                     title="اضغط لمعاينة أو تعديل صورة {{ $item->full_name }}">
+                                                <button type="button"
+                                                        class="ft-photo-cam-btn"
+                                                        data-ft-pick-photo="{{ $item->id }}"
+                                                        title="تغيير الصورة مباشرة">
+                                                    <i class="bx bx-camera"></i>
+                                                </button>
+                                                <span class="ft-photo-spinner"><i class="bx bx-loader-alt bx-spin"></i></span>
+                                            </div>
+                                        @else
+                                            <div class="ft-photo-widget no-photo"
+                                                 data-ft-pick-photo="{{ $item->id }}"
+                                                 data-ft-drop-zone="{{ $item->id }}"
+                                                 title="اضغط لرفع صورة لـ {{ $item->full_name }} (أو اسحب الصورة هنا)">
+                                                <i class="bx bx-image-add"></i>
+                                                <span>صورة</span>
+                                                <span class="ft-photo-spinner"><i class="bx bx-loader-alt bx-spin"></i></span>
+                                            </div>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Hidden Shared File Input for 1-Click Inline Photo Upload --}}
+<input type="file" id="ftSharedPhotoInput" class="d-none" accept="image/jpeg,image/png,image/webp,image/gif">
+
+{{-- In-Page Photo Preview & Quick Replace/Remove Modal --}}
+<div class="modal fade" id="ftQuickPhotoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:430px;">
+        <div class="modal-content border-0 shadow-lg" style="border-radius:18px;overflow:hidden;">
+            <div class="modal-header text-white" style="background:linear-gradient(135deg,#0d262b 0%,#1b5155 100%);border-bottom:2.5px solid #d4af37;">
+                <div class="min-w-0">
+                    <h6 class="modal-title fw-bold mb-0 text-truncate" id="ftModalMemberName" style="color:#ffffff !important;font-size:15.5px;">
+                        الصورة الشخصية
+                    </h6>
+                    <small style="color:rgba(255,255,255,0.84);font-size:11.5px;">معاينة وتعديل الصورة مباشرة في نفس الصفحة</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 text-center">
+                <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-4 border bg-light overflow-hidden"
+                     style="width:220px;height:220px;box-shadow:0 8px 22px rgba(15,41,46,0.12);">
+                    <img id="ftModalPreviewImg" src="" alt="preview" style="width:100%;height:100%;object-fit:cover;">
+                </div>
+
+                <div class="d-flex justify-content-center gap-2">
+                    <button type="button"
+                            class="btn btn-sm fw-bold px-3 py-2"
+                            id="ftModalChangeBtn"
+                            style="background:#0f292e;color:#ffe58f;border-radius:10px;">
+                        <i class="bx bx-camera"></i> تغيير الصورة
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger fw-bold px-3 py-2"
+                            id="ftModalDeleteBtn"
+                            style="border-radius:10px;">
+                        <i class="bx bx-trash"></i> حذف الصورة
+                    </button>
                 </div>
             </div>
         </div>
@@ -319,6 +532,242 @@ function filterInteractiveTree(query) {
         }
     });
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    const CSRF_TOKEN = @json(csrf_token());
+    const BASE_MEMBER_URL = @json(url('/family-member'));
+    const tableEl = document.getElementById('example');
+    const fileInputEl = document.getElementById('ftSharedPhotoInput');
+    const modalEl = document.getElementById('ftQuickPhotoModal');
+    const modalNameEl = document.getElementById('ftModalMemberName');
+    const modalImgEl = document.getElementById('ftModalPreviewImg');
+    const modalChangeBtn = document.getElementById('ftModalChangeBtn');
+    const modalDeleteBtn = document.getElementById('ftModalDeleteBtn');
+
+    if (!tableEl || !fileInputEl) return;
+
+    let activeMemberId = null;
+    let activeTdEl = null;
+
+    function getPhotoModal() {
+        if (!modalEl || !window.bootstrap || !window.bootstrap.Modal) return null;
+        return window.bootstrap.Modal.getOrCreateInstance(modalEl);
+    }
+
+    function esc(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function notify(type, msg) {
+        if (window.toastr && typeof window.toastr[type] === 'function') {
+            window.toastr.options = { closeButton: true, progressBar: true, positionClass: 'toast-top-left', rtl: true };
+            window.toastr[type](msg);
+        } else {
+            alert(msg);
+        }
+    }
+
+    function buildPhotoCellInnerHtml(memberId, memberName, photoUrl) {
+        if (photoUrl) {
+            return (
+                '<div class="ft-photo-widget has-photo ft-photo-saved-flash" data-ft-drop-zone="' + memberId + '">' +
+                    '<img src="' + esc(photoUrl) + '" alt="' + esc(memberName) + '" class="ft-photo-thumb" ' +
+                         'data-ft-open-modal="' + memberId + '" title="اضغط لمعاينة أو تعديل صورة ' + esc(memberName) + '">' +
+                    '<button type="button" class="ft-photo-cam-btn" data-ft-pick-photo="' + memberId + '" title="تغيير الصورة مباشرة">' +
+                        '<i class="bx bx-camera"></i>' +
+                    '</button>' +
+                    '<span class="ft-photo-spinner"><i class="bx bx-loader-alt bx-spin"></i></span>' +
+                '</div>'
+            );
+        }
+        return (
+            '<div class="ft-photo-widget no-photo" data-ft-pick-photo="' + memberId + '" data-ft-drop-zone="' + memberId + '" ' +
+                 'title="اضغط لرفع صورة لـ ' + esc(memberName) + ' (أو اسحب الصورة هنا)">' +
+                '<i class="bx bx-image-add"></i>' +
+                '<span>صورة</span>' +
+                '<span class="ft-photo-spinner"><i class="bx bx-loader-alt bx-spin"></i></span>' +
+            '</div>'
+        );
+    }
+
+    function updateTablePhotoCell(td, memberId, photoUrl) {
+        if (!td) return;
+        const memberName = td.getAttribute('data-member-name') || '';
+        td.setAttribute('data-photo-url', photoUrl || '');
+        td.setAttribute('data-order', photoUrl ? '1' : '0');
+        td.innerHTML = buildPhotoCellInnerHtml(memberId, memberName, photoUrl);
+
+        // Keep DataTables internal cell cache synchronized across pagination & search
+        try {
+            if (window.jQuery && window.jQuery.fn.DataTable && window.jQuery.fn.DataTable.isDataTable('#example')) {
+                window.jQuery('#example').DataTable().cell(td).invalidate();
+            }
+        } catch (e) {}
+    }
+
+    function uploadPhotoFile(memberId, td, file) {
+        if (!file || !memberId) return;
+        if (!file.type || file.type.indexOf('image/') !== 0) {
+            notify('warning', 'يرجى اختيار ملف صورة صالح (JPG, PNG, WEBP).');
+            return;
+        }
+        if (file.size > 6 * 1024 * 1024) {
+            notify('warning', 'حجم الصورة يجب ألا يتجاوز 6 ميجابايت.');
+            return;
+        }
+
+        const widget = td ? td.querySelector('.ft-photo-widget') : null;
+        if (widget) widget.classList.add('is-uploading');
+        if (modalChangeBtn) modalChangeBtn.disabled = true;
+
+        const formData = new FormData();
+        formData.append('photo', file);
+
+        fetch(BASE_MEMBER_URL + '/' + memberId + '/quick-photo', {
+            method: 'POST',
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': CSRF_TOKEN,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: formData,
+            credentials: 'same-origin'
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (widget) widget.classList.remove('is-uploading');
+            if (modalChangeBtn) modalChangeBtn.disabled = false;
+
+            if (data && data.status) {
+                updateTablePhotoCell(td, memberId, data.photo_url);
+                if (modalImgEl && String(activeMemberId) === String(memberId)) {
+                    modalImgEl.src = data.photo_url;
+                }
+                notify('success', data.message || 'تم تحديث الصورة بنجاح');
+            } else {
+                notify('error', (data && data.message) ? data.message : 'تعذّر رفع الصورة');
+            }
+        })
+        .catch(function () {
+            if (widget) widget.classList.remove('is-uploading');
+            if (modalChangeBtn) modalChangeBtn.disabled = false;
+            notify('error', 'تعذّر الاتصال بالخادم أثناء رفع الصورة');
+        });
+    }
+
+    // Event Delegation on #example so every DataTable page & search filter works seamlessly
+    tableEl.addEventListener('click', function (e) {
+        const pickTrigger = e.target.closest('[data-ft-pick-photo]');
+        if (pickTrigger) {
+            e.preventDefault();
+            e.stopPropagation();
+            activeMemberId = pickTrigger.getAttribute('data-ft-pick-photo');
+            activeTdEl = pickTrigger.closest('[data-ft-photo-td]');
+            fileInputEl.value = '';
+            fileInputEl.click();
+            return;
+        }
+
+        const previewTrigger = e.target.closest('[data-ft-open-modal]');
+        if (previewTrigger) {
+            e.preventDefault();
+            const td = previewTrigger.closest('[data-ft-photo-td]');
+            if (!td) return;
+            activeMemberId = previewTrigger.getAttribute('data-ft-open-modal');
+            activeTdEl = td;
+            const photoUrl = td.getAttribute('data-photo-url') || previewTrigger.getAttribute('src') || '';
+            const memberName = td.getAttribute('data-member-name') || 'الصورة الشخصية';
+
+            if (modalNameEl) modalNameEl.textContent = memberName;
+            if (modalImgEl) modalImgEl.src = photoUrl;
+            const bsModal = getPhotoModal();
+            if (bsModal) bsModal.show();
+        }
+    });
+
+    // Direct Drag & Drop onto any row's photo box
+    tableEl.addEventListener('dragover', function (e) {
+        const zone = e.target.closest('[data-ft-drop-zone]');
+        if (!zone) return;
+        e.preventDefault();
+        zone.classList.add('is-dragover');
+    });
+
+    tableEl.addEventListener('dragleave', function (e) {
+        const zone = e.target.closest('[data-ft-drop-zone]');
+        if (zone) zone.classList.remove('is-dragover');
+    });
+
+    tableEl.addEventListener('drop', function (e) {
+        const zone = e.target.closest('[data-ft-drop-zone]');
+        if (!zone) return;
+        e.preventDefault();
+        zone.classList.remove('is-dragover');
+        const file = (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) ? e.dataTransfer.files[0] : null;
+        if (!file) return;
+        const memberId = zone.getAttribute('data-ft-drop-zone');
+        const td = zone.closest('[data-ft-photo-td]');
+        activeMemberId = memberId;
+        activeTdEl = td;
+        uploadPhotoFile(memberId, td, file);
+    });
+
+    fileInputEl.addEventListener('change', function () {
+        const file = (fileInputEl.files && fileInputEl.files[0]) ? fileInputEl.files[0] : null;
+        if (!file || !activeMemberId) return;
+        uploadPhotoFile(activeMemberId, activeTdEl, file);
+    });
+
+    if (modalChangeBtn) {
+        modalChangeBtn.addEventListener('click', function () {
+            if (!activeMemberId) return;
+            fileInputEl.value = '';
+            fileInputEl.click();
+        });
+    }
+
+    if (modalDeleteBtn) {
+        modalDeleteBtn.addEventListener('click', function () {
+            if (!activeMemberId) return;
+            const memberName = activeTdEl ? (activeTdEl.getAttribute('data-member-name') || '') : '';
+            if (!window.confirm('هل تريد حذف الصورة الشخصية لـ «' + memberName + '»؟')) {
+                return;
+            }
+            modalDeleteBtn.disabled = true;
+
+            fetch(BASE_MEMBER_URL + '/' + activeMemberId + '/delete-photo', {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': CSRF_TOKEN,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                modalDeleteBtn.disabled = false;
+                if (data && data.status) {
+                    updateTablePhotoCell(activeTdEl, activeMemberId, '');
+                    const bsModal = getPhotoModal();
+                    if (bsModal) bsModal.hide();
+                    notify('info', data.message || 'تم حذف الصورة');
+                } else {
+                    notify('error', (data && data.message) ? data.message : 'تعذّر حذف الصورة');
+                }
+            })
+            .catch(function () {
+                modalDeleteBtn.disabled = false;
+                notify('error', 'تعذّر الاتصال بالخادم');
+            });
+        });
+    }
+});
 </script>
 
 @endsection

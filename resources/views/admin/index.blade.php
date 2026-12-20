@@ -998,6 +998,98 @@
     </div>
 </div>
 
+<!-- 2B. Proactive 48-Hour Upcoming Anniversary Smart Alert -->
+@if(!empty($upcoming48hAlerts))
+<div class="card border-0 mb-4 overflow-hidden"
+     style="border-radius:16px;background:linear-gradient(135deg,#fffdf5 0%,#f4faf9 100%);border:1.5px solid rgba(200,155,60,0.48) !important;box-shadow:0 8px 24px rgba(15,41,46,0.07);">
+    <div class="px-4 py-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+         style="background:linear-gradient(135deg,#12353b 0%,#1f585b 100%);border-bottom:2px solid #d4af37;color:#fff;">
+        <div class="d-flex align-items-center gap-2">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                  style="width:38px;height:38px;background:rgba(212,175,55,0.22);color:#ffe58f;border:1px solid rgba(212,175,55,0.5);">
+                <i class="bx bxs-bell-ring fs-5"></i>
+            </span>
+            <div>
+                <div class="fw-bold" style="font-size:15px;color:#ffe58f;">
+                    تنبيه استباقي — ذكرى وفاة قادمة خلال 48 ساعة ({{ count($upcoming48hAlerts) }})
+                </div>
+                <div style="font-size:12.5px;color:rgba(255,255,255,0.88);">
+                    توجد ذكرى وفاة خلال الـ 48 ساعة القادمة — هل تودّ جدولة إشعار الدعاء للإرسال تلقائياً في الوقت المحدد الذي تحدده؟
+                </div>
+            </div>
+        </div>
+        <a href="{{ route('scheduled.notifications') }}"
+           class="btn btn-sm btn-outline-light"
+           style="border-radius:9px;font-size:12px;">
+            <i class="bx bx-timer"></i> الإشعارات المجدولة
+        </a>
+    </div>
+
+    <div class="card-body p-3">
+        <div class="row g-3">
+            @foreach($upcoming48hAlerts as $upItem)
+                <div class="col-12 col-lg-6">
+                    <div class="p-3 rounded-3 bg-white border d-flex flex-wrap align-items-center justify-content-between gap-3 h-100"
+                         style="border-color:#e2ecee !important;box-shadow:0 3px 10px rgba(15,41,46,0.03);">
+                        <div class="d-flex align-items-center gap-3 min-w-0" style="flex:1 1 220px;">
+                            @if(!empty($upItem['photo_url']))
+                                <img src="{{ $upItem['photo_url'] }}"
+                                     alt="{{ $upItem['name'] }}"
+                                     style="width:52px;height:52px;border-radius:12px;object-fit:cover;border:2px solid #d4af37;flex-shrink:0;"
+                                     onerror="this.style.display='none';">
+                            @else
+                                <div class="d-flex align-items-center justify-content-center flex-shrink-0"
+                                     style="width:52px;height:52px;border-radius:12px;background:#0f292e;color:#f6e08d;font-size:20px;font-weight:800;">
+                                    {{ mb_substr($upItem['name'], 0, 1) }}
+                                </div>
+                            @endif
+                            <div class="min-w-0">
+                                <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+                                    <span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;font-size:11px;">
+                                        <i class="bx bx-time-five"></i>
+                                        {{ $upItem['days_until'] === 1 ? 'غداً (خلال 24 ساعة)' : 'بعد يومين (خلال 48 ساعة)' }}
+                                        • {{ $upItem['day_month_arabic'] ?? $upItem['formatted_date'] }}
+                                    </span>
+                                    @if(!empty($upItem['is_scheduled']))
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:11px;">
+                                            <i class="bx bx-check-circle"></i> مجدول للإرسال
+                                        </span>
+                                    @endif
+                                </div>
+                                <div class="fw-bold text-dark" style="font-size:14px;word-break:break-word;">
+                                    {{ $upItem['name'] }}
+                                </div>
+                                <div class="text-muted" style="font-size:11.5px;">
+                                    تاريخ الوفاة: {{ $upItem['formatted_date'] }} • {{ $upItem['years_label'] }}
+                                    @if($upItem['block'] !== '')
+                                        • بلوك {{ $upItem['block'] }}
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <a href="{{ $upItem['schedule_url'] }}"
+                               class="btn btn-sm fw-bold px-3 py-2"
+                               style="background:linear-gradient(135deg,#b88a28,#d4af37);color:#091b1e;border-radius:9px;font-size:12px;">
+                                <i class="bx bx-calendar-plus"></i>
+                                {{ !empty($upItem['is_scheduled']) ? 'جدولة موعد آخر' : 'جدولة إشعار الدعاء' }}
+                            </a>
+                            <a href="{{ $upItem['prayer_url'] }}"
+                               class="btn btn-sm btn-outline-dark py-2 px-2"
+                               style="border-radius:9px;font-size:11.5px;"
+                               title="إرسال فوري الآن">
+                                إرسال الآن
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    </div>
+</div>
+@endif
+
 <!-- 3. SHOWPIECE: Interactive Visual Family Tree Explorer -->
 <div class="mq-tree-card mb-4" id="mqFamilyTreeCard">
     <div class="mq-tree-header d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -1535,9 +1627,16 @@
                         </small>
                     </div>
                 </div>
-                <span class="badge rounded-pill px-2 py-1" style="background:rgba(212,175,55,0.2);color:#ffe599;border:1px solid rgba(212,175,55,0.38);font-size:11.5px;">
-                    <i class="bx bx-calendar"></i> {{ $remembranceDigest['today_label'] }}
-                </span>
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                    <a href="{{ route('remembrance.calendar') }}"
+                       class="badge rounded-pill text-decoration-none px-2 py-1"
+                       style="background:linear-gradient(135deg,#dfc05a,#c4982a);color:#091a1e;font-size:11.5px;font-weight:800;">
+                        <i class="bx bx-calendar-heart"></i> الرزنامة السنوية
+                    </a>
+                    <span class="badge rounded-pill px-2 py-1" style="background:rgba(212,175,55,0.2);color:#ffe599;border:1px solid rgba(212,175,55,0.38);font-size:11.5px;">
+                        <i class="bx bx-calendar"></i> {{ $remembranceDigest['today_label'] }}
+                    </span>
+                </div>
             </div>
 
             <!-- Tabs: Today / This Week / This Month -->
@@ -1577,31 +1676,52 @@
                                 @foreach($entries as $item)
                                     <div class="mq-rem-item {{ $item['days_until'] === 0 ? 'mq-rem-today' : '' }}">
                                         <div class="d-flex align-items-start justify-content-between gap-2">
-                                            <div class="min-w-0">
-                                                <div class="fw-bold" style="font-size:13.5px;color:#0f292e;">
-                                                    {{ $item['name'] }}
-                                                </div>
-                                                <div class="text-muted mt-1 d-flex flex-wrap align-items-center gap-1" style="font-size:11.5px;">
-                                                    <span class="badge {{ $item['days_until'] === 0 ? 'bg-warning text-dark' : 'bg-light text-dark border' }}">
-                                                        {{ $item['timing_label'] }}
-                                                    </span>
-                                                    <span>{{ $item['formatted_date'] }}</span>
-                                                    <span>• {{ $item['years_label'] }}</span>
-                                                    @if($item['block'] !== '')
-                                                        <span class="badge bg-light text-secondary border">بلوك {{ $item['block'] }}</span>
-                                                    @endif
+                                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                                @if(!empty($item['photo_url']))
+                                                    <img src="{{ $item['photo_url'] }}"
+                                                         alt="photo"
+                                                         style="width:40px;height:40px;border-radius:10px;object-fit:cover;border:1.5px solid #d4af37;flex-shrink:0;"
+                                                         onerror="this.style.display='none';">
+                                                @endif
+                                                <div class="min-w-0">
+                                                    <div class="fw-bold" style="font-size:13.5px;color:#0f292e;">
+                                                        {{ $item['name'] }}
+                                                    </div>
+                                                    <div class="text-muted mt-1 d-flex flex-wrap align-items-center gap-1" style="font-size:11.5px;">
+                                                        <span class="badge {{ $item['days_until'] === 0 ? 'bg-warning text-dark' : 'bg-light text-dark border' }}">
+                                                            {{ $item['timing_label'] }}
+                                                        </span>
+                                                        <span>{{ $item['formatted_date'] }}</span>
+                                                        <span>• {{ $item['years_label'] }}</span>
+                                                        @if($item['block'] !== '')
+                                                            <span class="badge bg-light text-secondary border">بلوك {{ $item['block'] }}</span>
+                                                        @endif
+                                                        @if(!empty($item['is_scheduled']))
+                                                            <span class="badge bg-success-subtle text-success border border-success-subtle">✓ مجدول</span>
+                                                        @endif
+                                                    </div>
                                                 </div>
                                             </div>
                                             <span class="badge bg-light text-muted border flex-shrink-0" style="font-size:10.5px;">
                                                 {{ $item['source_label'] }}
                                             </span>
                                         </div>
-                                        <div class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
-                                            <a href="{{ $item['prayer_url'] }}"
-                                               class="btn btn-sm mq-btn-gold fw-bold py-1 px-2"
-                                               style="font-size:11.5px;border-radius:8px;">
-                                                <i class="bx bx-bell-plus"></i> تجهيز إشعار دعاء
-                                            </a>
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
+                                            <div class="d-flex flex-wrap align-items-center gap-1">
+                                                <a href="{{ $item['prayer_url'] }}"
+                                                   class="btn btn-sm mq-btn-gold fw-bold py-1 px-2"
+                                                   style="font-size:11.5px;border-radius:8px;">
+                                                    <i class="bx bx-bell-plus"></i> تجهيز إشعار دعاء
+                                                </a>
+                                                @if(!empty($item['schedule_url']))
+                                                    <a href="{{ $item['schedule_url'] }}"
+                                                       class="btn btn-sm btn-outline-dark fw-bold py-1 px-2"
+                                                       style="font-size:11.5px;border-radius:8px;"
+                                                       title="جدولة إشعار الدعاء ليُرسل تلقائياً في وقت محدد">
+                                                        <i class="bx bx-time-five"></i> جدولة
+                                                    </a>
+                                                @endif
+                                            </div>
                                             <a href="{{ $item['edit_url'] }}"
                                                class="btn btn-sm btn-outline-secondary py-1 px-2"
                                                style="font-size:11.5px;border-radius:8px;"
@@ -1617,6 +1737,16 @@
                 @endforeach
             </div>
         </div>
+    </div>
+</div>
+
+<!-- 4B. Scheduled Notifications Live Countdown & Full Control Panel -->
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        @include('admin.notification.partials.scheduled_panel', [
+            'scheduledNotifications' => $scheduledNotifications ?? collect(),
+            'isDashboardWidget' => true,
+        ])
     </div>
 </div>
 
@@ -1832,9 +1962,17 @@
     document.addEventListener('DOMContentLoaded', function () {
         initGenerationsChart();
         initRemembranceTabs();
-        initLiveCemeteryMap();
         if (Array.isArray(TREE_NODES) && TREE_NODES.length > 0) {
             initInteractiveFamilyTree();
+        }
+
+        // Start satellite map tiles right after window.load so external tiles never keep browser tab spinner active
+        if (document.readyState === 'complete') {
+            setTimeout(initLiveCemeteryMap, 20);
+        } else {
+            window.addEventListener('load', function () {
+                setTimeout(initLiveCemeteryMap, 20);
+            }, { once: true });
         }
     });
 

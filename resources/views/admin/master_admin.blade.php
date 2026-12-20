@@ -75,10 +75,6 @@
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
 
-	<!-- Ionicons -->
-	<script src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.esm.js" type="module"></script>
-	<script src="https://unpkg.com/ionicons@5.5.2/dist/ionicons/ionicons.js" nomodule></script>
-
 	<!-- Required meta tags -->
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -93,9 +89,37 @@
 	<link href="{{ asset('backend/assets/plugins/perfect-scrollbar/css/perfect-scrollbar.css') }}" rel="stylesheet" />
 	<link href="{{ asset('backend/assets/plugins/metismenu/css/metisMenu.min.css') }}" rel="stylesheet"/>
 
-	<!-- Loader -->
+	<!-- Loader (Configured so background AJAX/timers never hang the top progress bar) -->
 	<link href="{{ asset('backend/assets/css/pace.min.css') }}" rel="stylesheet"/>
+	<script>
+		window.paceOptions = {
+			ajax: false,
+			eventLag: false,
+			restartOnRequestAfter: false,
+			restartOnPushState: false
+		};
+	</script>
 	<script src="{{ asset('backend/assets/js/pace.min.js') }}"></script>
+	<script>
+		(function () {
+			function finishPaceCleanly() {
+				try {
+					if (window.Pace && typeof window.Pace.stop === 'function') {
+						window.Pace.stop();
+					}
+					document.querySelectorAll('.pace').forEach(function (el) {
+						el.classList.remove('pace-active');
+						el.classList.add('pace-inactive');
+					});
+				} catch (e) {}
+			}
+			window.addEventListener('load', finishPaceCleanly, { once: true });
+			document.addEventListener('DOMContentLoaded', function () {
+				setTimeout(finishPaceCleanly, 900);
+			}, { once: true });
+			setTimeout(finishPaceCleanly, 2200);
+		})();
+	</script>
 
 	<!-- Bootstrap CSS -->
 	<link href="{{ asset('backend/assets/css/bootstrap.min.css') }}" rel="stylesheet">
@@ -122,9 +146,6 @@
 
 	<!-- FontAwesome -->
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.2/css/all.min.css" integrity="sha512-1sCRPdkRXhBV2PBLUdRb4tMg1w2YPf37qatUFeS7zlBy7jJI8Lf4VHwWfZZfpXtYSLy85pkm9GaYVYMfw5BC1A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
-
-	<!-- Google Charts -->
-	<script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
 
 	<!-- Custom Style -->
 	<style>
@@ -249,7 +270,6 @@
         $(".knob").knob();
     });
 </script>
-<script src="{{ asset('backend/assets/js/index.js') }}"></script>
 <!--app JS-->
 <script src="{{ asset('backend/assets/js/app.js') }}"></script>
 <script>

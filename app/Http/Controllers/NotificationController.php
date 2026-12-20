@@ -4,8 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Notification;
+use App\Models\ScheduledNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use App\Services\FirebaseNotificationService;
+use App\Services\RemembranceTickerService;
+use App\Services\ScheduledNotificationService;
 use Carbon\Carbon;
 
 
@@ -50,13 +54,35 @@ public function sendPush()
         $prefillTitle = trim((string) $request->query('title', ''));
         $prefillDescription = trim((string) $request->query('description', ''));
         $isMemorialPrefill = false;
+        $prefillScheduleMode = $request->boolean('schedule_mode');
+        $prefillTargetDate = trim((string) $request->query('target_date', ''));
 
         $memorialName = trim((string) $request->query('memorial_name', ''));
+        $memorialNormKey = '';
+        $prefillPhotos = [
+            'primary_url' => null,
+            'primary_label' => null,
+            'portrait_url' => null,
+            'headstone_url' => null,
+        ];
+
         if ($memorialName !== '') {
             $isMemorialPrefill = true;
+            $memorialNormKey = RemembranceTickerService::normalizeArabicKey($memorialName);
             $memorialDate = trim((string) $request->query('memorial_date', ''));
             $memorialYears = trim((string) $request->query('memorial_years', ''));
             $memorialBlock = trim((string) $request->query('memorial_block', ''));
+            $tombId = $request->filled('tomb_id') ? (int) $request->query('tomb_id') : null;
+            $memberId = $request->filled('member_id') ? (int) $request->query('member_id') : null;
+
+            $explicitGender = $request->query('gender');
+            $gender = in_array($explicitGender, ['male', 'female'], true)
+                ? $explicitGender
+                : RemembranceTickerService::detectArabicGender($memorialName);
+            $isFemale = ($gender === 'female');
+
+            // Auto-resolve deceased photo from Family Tree / Tomb Portrait / Tomb Headstone
+            $prefillPhotos = ScheduledNotificationService::lookupPhotosForMemorial($tombId, $memberId, $memorialName);
 
             if ($prefillTitle === '') {
                 $prefillTitle = "ذكرى وفاة {$memorialName} — دعاء وترحّم";
@@ -76,10 +102,17 @@ public function sendPush()
                 }
                 $metaLine = !empty($metaParts) ? '<p>(' . implode(' • ', $metaParts) . ')</p>' : '';
 
-                $prefillDescription = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
-                    . "<p>تمرّ علينا ذكرى وفاة فقيد العائلة <strong>{$safeName}</strong> رحمه الله وأسكنه فسيح جناته.</p>"
-                    . $metaLine
-                    . '<p>نسألكم الدعاء له وقراءة سورة الفاتحة على روحه الطاهرة. اللهم اغفر له وارحمه وعافه واعف عنه وأكرم نزله ووسّع مدخله واجعل قبره روضة من رياض الجنة.</p>';
+                if ($isFemale) {
+                    $prefillDescription = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
+                        . "<p>تمرّ علينا ذكرى وفاة فقيدة العائلة <strong>{$safeName}</strong> رحمها الله وأسكنها فسيح جناته.</p>"
+                        . $metaLine
+                        . '<p>نسألكم الدعاء لها وقراءة سورة الفاتحة على روحها الطاهرة. اللهم اغفر لها وارحمها وعافها واعف عنها وأكرم نزلها ووسّع مدخلها واجعل قبرها روضة من رياض الجنة.</p>';
+                } else {
+                    $prefillDescription = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
+                        . "<p>تمرّ علينا ذكرى وفاة فقيد العائلة <strong>{$safeName}</strong> رحمه الله وأسكنه فسيح جناته.</p>"
+                        . $metaLine
+                        . '<p>نسألكم الدعاء له وقراءة سورة الفاتحة على روحه الطاهرة. اللهم اغفر له وارحمه وعافه واعف عنه وأكرم نزله ووسّع مدخله واجعل قبره روضة من رياض الجنة.</p>';
+                }
             }
         }
 
@@ -87,7 +120,12 @@ public function sendPush()
             'users',
             'prefillTitle',
             'prefillDescription',
-            'isMemorialPrefill'
+            'isMemorialPrefill',
+            'memorialName',
+            'memorialNormKey',
+            'prefillPhotos',
+            'prefillScheduleMode',
+            'prefillTargetDate'
         ));
     }
 
@@ -303,6 +341,7 @@ public function sendNotificationStore(Request $request)
         'title' => 'required|string',
         'description' => 'required|string',
         'user_select' => 'required|array|min:1',
+        'Photo' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:8000',
     ], [
         'title.required' => 'حقل العنوان مطلوب.',
         'title.string' => 'يجب أن يكون العنوان نصًا.',
@@ -311,105 +350,97 @@ public function sendNotificationStore(Request $request)
         'user_select.required' => 'يجب اختيار مستخدم واحد على الأقل.',
         'user_select.array' => 'صيغة غير صحيحة لاختيارات المستخدم.',
         'user_select.min' => 'يجب اختيار مستخدم واحد على الأقل.',
+        'Photo.image' => 'يجب أن يكون الملف المرفق صورة صحيحة.',
     ]);
 
-    // تجهيز وصف الإشعار مع الصورة إن وُجدت
-    $modifiedDescription = "";
-
+    // 1. Resolve image URL (either newly uploaded file OR auto-attached deceased photo)
+    $photoUrl = null;
     if ($request->hasFile('Photo')) {
+        $dir = public_path('notification');
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
         $file = $request->file('Photo');
         $filenamePhoto = date('YmdHi') . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-        $file->move(public_path('notification'), $filenamePhoto);
-
-        $imagePath = url('notification/'.$filenamePhoto);
-        $imageHtml = '<img src="' . $imagePath . '" alt="Notification Image" style="max-width: 100%; height: auto; display: block; margin-bottom: 10px;">';
-        $modifiedDescription = $imageHtml . $request->description;
-    } else {
-        $modifiedDescription = $request->description;
-    }
-
-    $selectedUsers = $request->input('user_select'); // هذا مصفوفة
-
-    if (in_array('all', $selectedUsers)) {
-        // جلب كل المستخدمين الذين لديهم توكن صالح (غير فارغ)
-        $users = User::whereNotNull('token')
-            ->where('token', '!=', '')
-            ->get(['id', 'token']);
-    } else {
-        // جلب المستخدمين المختارين فقط
-        $users = User::whereIn('id', $selectedUsers)
-            ->whereNotNull('token')
-            ->where('token', '!=', '')
-            ->get(['id', 'token']);
-    }
-
-    @set_time_limit(120);
-
-    $title = (string) $request->title;
-    $body = "";
-    $postId = '123';
-    $status = 'active';
-    $now = now();
-
-    // 1. إدخال الإشعارات في قاعدة البيانات بدفعات مجمّعة سريعة
-    foreach ($users->chunk(500) as $userChunk) {
-        $rows = [];
-        foreach ($userChunk as $user) {
-            $rows[] = [
-                'user_id' => $user->id,
-                'title' => $title,
-                'des' => $modifiedDescription,
-                'user_view' => 'no',
-                'created_at' => $now,
-            ];
-        }
-        if (! empty($rows)) {
-            Notification::insert($rows);
+        $file->move($dir, $filenamePhoto);
+        $photoUrl = url('notification/' . $filenamePhoto);
+    } elseif ($request->filled('existing_photo_url')) {
+        $candidateUrl = trim((string) $request->input('existing_photo_url'));
+        if (preg_match('/^https?:\/\//i', $candidateUrl)) {
+            $photoUrl = $candidateUrl;
         }
     }
 
-    // 2. حساب عدد الإشعارات غير المقروءة لكل مستخدم باستعلام مجمّع واحد
-    $unreadCounts = [];
-    foreach ($users->pluck('id')->chunk(1000) as $idChunk) {
-        $counts = Notification::whereIn('user_id', $idChunk)
-            ->where('user_view', 'no')
-            ->selectRaw('user_id, COUNT(*) as cnt')
-            ->groupBy('user_id')
-            ->pluck('cnt', 'user_id');
+    $selectedUsers = (array) $request->input('user_select', []);
+    $isAllUsers = in_array('all', $selectedUsers, true);
+    $deliveryMode = $request->input('delivery_mode', 'immediate');
 
-        foreach ($counts as $uid => $cnt) {
-            $unreadCounts[$uid] = max(1, (int) $cnt);
+    // 2. Scheduled Delivery Mode
+    if ($deliveryMode === 'scheduled') {
+        ScheduledNotificationService::ensureSchema();
+
+        $unixTs = (int) $request->input('scheduled_unix_ts', 0);
+        $rawLocal = trim((string) $request->input('scheduled_at_local', ''));
+
+        if ($unixTs > 0) {
+            $targetUtc = Carbon::createFromTimestampUTC($unixTs);
+        } elseif ($rawLocal !== '') {
+            $tzOffsetMin = (int) $request->input('tz_offset_minutes', -180);
+            $targetUtc = Carbon::parse($rawLocal, 'UTC')->addMinutes($tzOffsetMin);
+        } else {
+            return redirect()->back()->withInput()->with([
+                'message' => 'يرجى تحديد تاريخ ووقت إرسال الإشعار المجدول.',
+                'alert-type' => 'error',
+            ]);
         }
-    }
 
-    // 3. تجهيز دفعات الإرسال المتوازي (50 جهاز في الدفعة) مع منع تكرار نفس التوكن
-    $pushItems = [];
-    $seenTokens = [];
-
-    foreach ($users as $user) {
-        $token = trim((string) $user->token);
-        if ($token === '' || isset($seenTokens[$token])) {
-            continue;
+        if ($targetUtc->lte(Carbon::now('UTC')->subSeconds(10))) {
+            return redirect()->back()->withInput()->with([
+                'message' => 'موعد الجدولة المحدد قد مضى — يرجى اختيار وقت مستقبلي.',
+                'alert-type' => 'warning',
+            ]);
         }
-        $seenTokens[$token] = true;
-        $pushItems[] = [
-            'token' => $token,
-            'badge' => $unreadCounts[$user->id] ?? 1,
-        ];
+
+        $memName = trim((string) $request->input('memorial_name', '')) ?: null;
+        $memKey = trim((string) $request->input('memorial_key', ''));
+        if ($memKey === '' && $memName !== null) {
+            $memKey = RemembranceTickerService::normalizeArabicKey($memName);
+        }
+
+        ScheduledNotification::create([
+            'title' => trim((string) $request->title),
+            'description' => (string) $request->description,
+            'photo_url' => $photoUrl,
+            'target_type' => $isAllUsers ? 'all' : 'selected',
+            'target_user_ids' => $isAllUsers
+                ? null
+                : array_values(array_filter(array_map('intval', $selectedUsers), fn (int $v) => $v > 0)),
+            'memorial_key' => $memKey ?: null,
+            'memorial_name' => $memName,
+            'scheduled_at' => $targetUtc->format('Y-m-d H:i:s'),
+            'timezone_label' => trim((string) $request->input('timezone_label', '')) ?: null,
+            'status' => 'pending',
+            'created_by' => Auth::id(),
+        ]);
+
+        return redirect()->route('scheduled.notifications')->with([
+            'message' => 'تمت جدولة الإشعار بنجاح وسيُرسل تلقائياً في الموعد المحدد.',
+            'alert-type' => 'success',
+        ]);
     }
 
-    $firebaseService = new FirebaseNotificationService();
+    // 3. Immediate Delivery Mode (Default)
+    ScheduledNotificationService::broadcastNow(
+        (string) $request->title,
+        (string) $request->description,
+        $photoUrl,
+        $selectedUsers
+    );
 
-    foreach (array_chunk($pushItems, 50) as $batch) {
-        $firebaseService->sendBatch($batch, $title, $body, $postId, $status);
-    }
-
-    $notification = [
+    return redirect()->route('all.notification')->with([
         'message' => 'تم إرسال الإشعار بنجاح للمستخدمين المحددين.',
-        'alert-type' => 'success'
-    ];
-
-    return redirect()->route('all.notification')->with($notification);
+        'alert-type' => 'success',
+    ]);
 }
 
 

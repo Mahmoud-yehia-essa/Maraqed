@@ -525,6 +525,80 @@ class FamilyTreeController extends Controller
         ]);
     }
 
+    /**
+     * Inline AJAX photo upload / replacement directly from the Family Tree table without page reload.
+     */
+    public function updateMemberPhotoAjax(Request $request, $id)
+    {
+        self::ensureSchemaAndSeed();
+        $member = FamilyTreeMember::findOrFail($id);
+
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'photo' => 'required|image|mimes:jpeg,png,jpg,gif,webp|max:6000',
+        ], [
+            'photo.required' => 'يرجى اختيار ملف صورة صالح.',
+            'photo.image' => 'الملف المختار يجب أن يكون صورة.',
+            'photo.mimes' => 'الصيغ المدعومة: JPG, PNG, WEBP, GIF.',
+            'photo.max' => 'حجم الصورة يجب ألا يتجاوز 6 ميجابايت.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'message' => $validator->errors()->first(),
+            ], 422, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $dir = public_path('family_tree_photos');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $file = $request->file('photo');
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $newPhoto = date('YmdHi') . '_' . uniqid() . '.' . $ext;
+        $file->move($dir, $newPhoto);
+
+        $oldPhoto = $member->photo;
+        if (!empty($oldPhoto) && is_file($dir . '/' . $oldPhoto)) {
+            @unlink($dir . '/' . $oldPhoto);
+        }
+
+        $member->update(['photo' => $newPhoto]);
+
+        return response()->json([
+            'status' => true,
+            'member_id' => (int) $member->id,
+            'full_name' => $member->full_name,
+            'photo_url' => url('family_tree_photos/' . $newPhoto) . '?v=' . time(),
+            'raw_photo_url' => url('family_tree_photos/' . $newPhoto),
+            'message' => 'تم تحديث صورة «' . $member->full_name . '» بنجاح.',
+        ], 200, [], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Inline AJAX photo removal directly from the Family Tree table without page reload.
+     */
+    public function deleteMemberPhotoAjax(Request $request, $id)
+    {
+        self::ensureSchemaAndSeed();
+        $member = FamilyTreeMember::findOrFail($id);
+
+        $dir = public_path('family_tree_photos');
+        if (!empty($member->photo) && is_file($dir . '/' . $member->photo)) {
+            @unlink($dir . '/' . $member->photo);
+        }
+
+        $member->update(['photo' => null]);
+
+        return response()->json([
+            'status' => true,
+            'member_id' => (int) $member->id,
+            'full_name' => $member->full_name,
+            'message' => 'تم حذف صورة «' . $member->full_name . '» بنجاح.',
+        ], 200, [], JSON_UNESCAPED_UNICODE);
+    }
+
     public function settingsFamilyTree()
     {
         $setting = self::ensureSchemaAndSeed();
