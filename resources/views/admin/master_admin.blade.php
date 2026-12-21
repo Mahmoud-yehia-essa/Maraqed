@@ -81,7 +81,7 @@
 	<meta name="referrer" content="strict-origin-when-cross-origin">
 
 	<!-- Favicon -->
-	<link rel="icon" href="{{ asset('backend/assets/images/favicon-32x32.png') }}?v=2.0" type="image/png"/>
+	<link rel="icon" href="{{ asset('backend/assets/images/favicon_maraqed_2_0.png') }}" type="image/png"/>
 
 	<!-- Plugins -->
 	<link href="{{ asset('backend/assets/plugins/vectormap/jquery-jvectormap-2.0.2.css') }}" rel="stylesheet"/>

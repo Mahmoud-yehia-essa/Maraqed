@@ -10,7 +10,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<!--favicon-->
-	<link rel="icon" href="{{ asset('backend/assets/images/favicon-32x32.png') }}?v=2.0" type="image/png" />
+	<link rel="icon" href="{{ asset('backend/assets/images/favicon_maraqed_2_0.png') }}" type="image/png" />
 	<!--plugins-->
 	<link href="{{ asset('backend/assets/plugins/simplebar/css/simplebar.css') }}" rel="stylesheet" />
 	<link href="{{ asset('backend/assets/plugins/perfect-scrollbar/css/perfect-scrollbar.css') }}" rel="stylesheet" />
@@ -569,7 +569,7 @@
 
 								<!-- CENTER 3D MARAQED 2.0 EMBLEM -->
 								<div class="mq-center-emblem">
-									<img src="{{ asset('backend/assets/images/login-images/logo_m_new.png') }}?v=2.0"
+									<img src="{{ asset('backend/assets/images/login-images/logo_maraqed_2_0.png') }}"
 									     alt="مراقد 2.0"/>
 								</div>
 							</div>
@@ -581,7 +581,7 @@
 							<div class="card-body p-sm-5">
 								<div class="">
 									<div class="mb-3 text-center">
-										<img src="{{ asset('backend/assets/images/logo_mraqed.png') }}?v=2.0"
+										<img src="{{ asset('backend/assets/images/logo_mraqed_2_0.png') }}"
 										     width="92"
 										     style="filter: drop-shadow(0 8px 18px rgba(14, 42, 47, 0.18));"
 										     alt="شعار مراقد">

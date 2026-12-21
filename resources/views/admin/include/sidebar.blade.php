@@ -1,7 +1,7 @@
 <div class="sidebar-wrapper" data-simplebar="true">
     <div class="sidebar-header">
         <div>
-            <img src="{{ asset('backend/assets/images/logo-icon.png') }}?v=2.0"
+            <img src="{{ asset('backend/assets/images/logo_mraqed_2_0.png') }}"
                  class="logo-icon"
                  style="width: 38px; height: 38px; object-fit: contain;"
                  alt="شعار مراقد">
