@@ -675,7 +675,7 @@
     z-index: 6;
 }
 .mq-node-card.mq-kin-pickable-a:hover::after {
-    content: "اضغط لاختياره كطرف ١";
+    content: "اضغط لاختياره كطرف 1";
     background: #10b981;
 }
 .mq-tree-pick-banner {
@@ -1198,7 +1198,7 @@
             <div class="col-12 col-md-5">
                 <div class="mq-kin-input-wrap">
                     <div class="input-group input-group-sm">
-                        <span class="input-group-text text-white fw-bold" style="background:#10b981;border-color:#10b981;">الطرف ١</span>
+                        <span class="input-group-text text-white fw-bold" style="background:#10b981;border-color:#10b981;">الطرف 1</span>
                         <input type="text" id="mqKinInputA" class="form-control" autocomplete="off" placeholder="ابحث بالاسم أو اضغط من الشجرة...">
                         <button type="button" id="mqKinPickTreeA" class="btn btn-outline-secondary mq-kin-pick-btn" title="اختيار الطرف الأول بالضغط مباشرةً من الشجرة">
                             <i class="bx bx-pointer"></i>
@@ -1215,7 +1215,7 @@
             <div class="col-12 col-md-5">
                 <div class="mq-kin-input-wrap">
                     <div class="input-group input-group-sm">
-                        <span class="input-group-text text-white fw-bold" style="background:#0ea5e9;border-color:#0ea5e9;">الطرف ٢</span>
+                        <span class="input-group-text text-white fw-bold" style="background:#0ea5e9;border-color:#0ea5e9;">الطرف 2</span>
                         <input type="text" id="mqKinInputB" class="form-control" autocomplete="off" placeholder="ابحث بالاسم أو اضغط مباشرةً على فرد في الشجرة...">
                         <button type="button" id="mqKinPickTreeB" class="btn btn-outline-secondary mq-kin-pick-btn" title="اختيار الطرف الثاني بالضغط مباشرةً من الشجرة">
                             <i class="bx bx-pointer"></i>
@@ -2932,18 +2932,18 @@
                     if (activeKinship.secondaryLcaId && activeKinship.secondaryLcaId === n.id) {
                         tag.textContent = (n.gender === 'female') ? '★ الأصل المشترك (الأم/الجدة)' : '★ الأصل المشترك';
                     } else {
-                        tag.textContent = isKinA ? '★ الجد المشترك • الطرف ١' : (isKinB ? '★ الجد المشترك • الطرف ٢' : '★ الجد المشترك');
+                        tag.textContent = isKinA ? '★ الجد المشترك • الطرف 1' : (isKinB ? '★ الجد المشترك • الطرف 2' : '★ الجد المشترك');
                     }
                     cardEl.appendChild(tag);
                 } else if (isKinA || isPendingA) {
                     const tag = document.createElement('span');
                     tag.className = 'mq-node-kin-tag mq-node-kin-a';
-                    tag.textContent = isKinB ? 'الطرف ١ و ٢' : (isPendingA ? 'الطرف ١ ✓' : 'الطرف ١');
+                    tag.textContent = isKinB ? 'الطرف 1 و 2' : (isPendingA ? 'الطرف 1 ✓' : 'الطرف 1');
                     cardEl.appendChild(tag);
                 } else if (isKinB || isPendingB) {
                     const tag = document.createElement('span');
                     tag.className = 'mq-node-kin-tag mq-node-kin-b';
-                    tag.textContent = isPendingB ? 'الطرف ٢ ✓' : 'الطرف ٢';
+                    tag.textContent = isPendingB ? 'الطرف 2 ✓' : 'الطرف 2';
                     cardEl.appendChild(tag);
                 }
 
@@ -3561,7 +3561,7 @@
         function descendantTitle(steps, female) {
             if (steps === 1) return female ? 'ابنة' : 'ابن';
             if (steps === 2) return female ? 'حفيدة مباشرة' : 'حفيد مباشر';
-            if (steps === 3) return female ? 'ابنة الحفيد (الجيل ٣)' : 'ابن الحفيد (الجيل ٣)';
+            if (steps === 3) return female ? 'ابنة الحفيد (الجيل 3)' : 'ابن الحفيد (الجيل 3)';
             return female
                 ? `من الحفيدات (بفارق ${formatGenCount(steps)})`
                 : `من الأحفاد والذرية (بفارق ${formatGenCount(steps)})`;
@@ -3899,11 +3899,11 @@
                 return;
             }
             if (kinPickSlot === 'A') {
-                pickBannerText.textContent = 'اضغط مباشرةً على أي فرد في الشجرة لاختياره كـ «الطرف ١» (أو ابحث بالاسم أعلاه)';
+                pickBannerText.textContent = 'اضغط مباشرةً على أي فرد في الشجرة لاختياره كـ «الطرف 1» (أو ابحث بالاسم أعلاه)';
             } else if (kinPersonA) {
-                pickBannerText.textContent = `الطرف ١: «${kinPersonA.full_name}» — اضغط الآن على أي فرد آخر في الشجرة لكشف صلة القرابة فوراً`;
+                pickBannerText.textContent = `الطرف 1: «${kinPersonA.full_name}» — اضغط الآن على أي فرد آخر في الشجرة لكشف صلة القرابة فوراً`;
             } else {
-                pickBannerText.textContent = 'اضغط مباشرةً على أي فرد في الشجرة لاختياره كـ «الطرف ٢»';
+                pickBannerText.textContent = 'اضغط مباشرةً على أي فرد في الشجرة لاختياره كـ «الطرف 2»';
             }
             pickBanner.classList.add('show');
         }
@@ -3936,7 +3936,7 @@
             if (kinPickSlot === 'B') {
                 if (kinPersonA && kinPersonA.id === node.id) {
                     if (pickBannerText && pickBanner) {
-                        pickBannerText.textContent = `«${node.full_name}» مُختار بالفعل كطرف ١ — اضغط على فرد آخر في الشجرة للمقارنة معه`;
+                        pickBannerText.textContent = `«${node.full_name}» مُختار بالفعل كطرف 1 — اضغط على فرد آخر في الشجرة للمقارنة معه`;
                         pickBanner.classList.add('show');
                     }
                     return true;

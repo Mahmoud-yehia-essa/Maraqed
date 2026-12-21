@@ -61,13 +61,22 @@ class RemembranceTickerService
         $pool = [];
 
         if ($familyMembers === null) {
-            $familyMembers = Schema::hasTable('family_tree_members')
-                ? FamilyTreeMember::where('is_deceased', true)
-                    ->select('id', 'full_name', 'gender', 'is_deceased', 'death_date', 'linked_tomb_id')
+            if (Schema::hasTable('family_tree_members')) {
+                $ftCols = ['id', 'full_name', 'gender', 'is_deceased', 'death_date', 'linked_tomb_id'];
+                if (Schema::hasColumn('family_tree_members', 'photo')) {
+                    $ftCols[] = 'photo';
+                }
+                if (Schema::hasColumn('family_tree_members', 'status')) {
+                    $ftCols[] = 'status';
+                }
+                $familyMembers = FamilyTreeMember::where('is_deceased', true)
+                    ->select($ftCols)
                     ->orderBy('sort_order')
                     ->orderBy('id')
-                    ->get()
-                : collect();
+                    ->get();
+            } else {
+                $familyMembers = collect();
+            }
         }
 
         if ($tombs === null) {
@@ -91,9 +100,13 @@ class RemembranceTickerService
 
         $genderByNormName = [];
         $memberByNormName = [];
+        $memberByLinkedTombId = [];
         foreach ($familyMembers as $fm) {
             if (isset($fm->is_deceased) && !$fm->is_deceased) {
                 continue;
+            }
+            if (!empty($fm->linked_tomb_id)) {
+                $memberByLinkedTombId[(int) $fm->linked_tomb_id] = $fm;
             }
             $norm = self::normalizeArabicKey((string) ($fm->full_name ?? ''));
             if ($norm !== '') {
@@ -104,7 +117,11 @@ class RemembranceTickerService
             }
         }
 
-        // 1. Index all dated Tombs across all months first (Tombs are primary grave records)
+        $tombById = [];
+        $tombKeyById = [];
+        $tombPrimaryKeyByBase = [];
+
+        // 1. Index all dated Tombs across all months (including January 1st)
         foreach ($tombs as $t) {
             $name = trim((string) ($t->Name ?? ''));
             if ($name === '') {
@@ -116,26 +133,38 @@ class RemembranceTickerService
                 continue;
             }
 
-            // Skip year-only imports stored as YYYY-01-01
-            if ($parsed['month'] === 1 && $parsed['day'] === 1) {
+            $baseKey = self::normalizeArabicKey($name);
+            if ($baseKey === '') {
                 continue;
             }
 
-            $key = self::normalizeArabicKey($name);
-            if ($key === '') {
-                continue;
+            $key = $baseKey;
+            if (isset($pool[$key])) {
+                // Skip exact duplicate row (same normalized name + same death date), otherwise preserve distinct grave
+                if ($pool[$key]['parsed'] === $parsed && $pool[$key]['name'] === $name) {
+                    continue;
+                }
+                $key = $baseKey . '__tomb_' . (int) $t->id;
+            } else {
+                $tombPrimaryKeyByBase[$baseKey] = $key;
             }
 
-            $matchedMember = $memberByNormName[$key] ?? null;
+            $tombId = (int) $t->id;
+            $tombById[$tombId] = $t;
+            $tombKeyById[$tombId] = $key;
+
+            $matchedMember = $memberByLinkedTombId[$tombId] ?? ($memberByNormName[$baseKey] ?? null);
             $photos = ScheduledNotificationService::resolveDeceasedPhotos($t, $matchedMember);
 
             $pool[$key] = [
                 'norm_key' => $key,
                 'name' => $name,
-                'gender' => $genderByNormName[$key] ?? self::detectArabicGender($name),
+                'gender' => ($matchedMember && in_array($matchedMember->gender ?? null, ['male', 'female'], true))
+                    ? $matchedMember->gender
+                    : ($genderByNormName[$baseKey] ?? self::detectArabicGender($name)),
                 'source' => 'tomb',
                 'source_label' => 'المراقد',
-                'tomb_id' => (int) $t->id,
+                'tomb_id' => $tombId,
                 'member_id' => $matchedMember ? (int) $matchedMember->id : null,
                 'block' => trim((string) ($t->BlockNumber ?? '')),
                 'parsed' => $parsed,
@@ -143,11 +172,12 @@ class RemembranceTickerService
                 'photo_label' => $photos['primary_label'],
                 'portrait_url' => $photos['portrait_url'],
                 'headstone_url' => $photos['headstone_url'],
-                'edit_url' => route('edit.tomb', $t->id),
+                'edit_url' => route('edit.tomb', $tombId),
             ];
         }
 
-        // 2. Merge Family Tree deceased members (deduplicating against the full Tombs pool across all months)
+        // 2. Merge Family Tree deceased members (deduplicating against the full Tombs pool across all 12 months)
+        $claimedTombKeys = [];
         foreach ($familyMembers as $m) {
             if ((isset($m->is_deceased) && !$m->is_deceased) || empty($m->death_date)) {
                 continue;
@@ -163,12 +193,8 @@ class RemembranceTickerService
                 continue;
             }
 
-            if ($parsed['month'] === 1 && $parsed['day'] === 1) {
-                continue;
-            }
-
-            $key = self::normalizeArabicKey($name);
-            if ($key === '') {
+            $baseKey = self::normalizeArabicKey($name);
+            if ($baseKey === '') {
                 continue;
             }
 
@@ -176,14 +202,51 @@ class RemembranceTickerService
                 ? $m->gender
                 : self::detectArabicGender($name);
 
-            if (isset($pool[$key])) {
-                $pool[$key]['source'] = 'both';
-                $pool[$key]['source_label'] = 'المراقد والشجرة';
-                $pool[$key]['member_id'] = (int) $m->id;
+            $matchKey = null;
+            if (!empty($m->linked_tomb_id) && isset($tombKeyById[(int) $m->linked_tomb_id])) {
+                $candKey = $tombKeyById[(int) $m->linked_tomb_id];
+                if (!isset($claimedTombKeys[$candKey])) {
+                    $matchKey = $candKey;
+                }
+            }
+            if ($matchKey === null && isset($tombPrimaryKeyByBase[$baseKey])) {
+                $candKey = $tombPrimaryKeyByBase[$baseKey];
+                if (!isset($claimedTombKeys[$candKey])) {
+                    $matchKey = $candKey;
+                }
+            }
+
+            if ($matchKey !== null && isset($pool[$matchKey])) {
+                $claimedTombKeys[$matchKey] = (int) $m->id;
+                $pool[$matchKey]['source'] = 'both';
+                $pool[$matchKey]['source_label'] = 'المراقد والشجرة';
+                $pool[$matchKey]['member_id'] = (int) $m->id;
                 if (in_array($m->gender ?? null, ['male', 'female'], true)) {
-                    $pool[$key]['gender'] = $m->gender;
+                    $pool[$matchKey]['gender'] = $m->gender;
+                }
+
+                // If Tomb has 01/01 in the same death year while Family Tree documents a specific month/day, prefer the exact date
+                $tombParsed = $pool[$matchKey]['parsed'];
+                if (
+                    $tombParsed['month'] === 1
+                    && $tombParsed['day'] === 1
+                    && ($parsed['month'] !== 1 || $parsed['day'] !== 1)
+                    && $tombParsed['year'] === $parsed['year']
+                ) {
+                    $pool[$matchKey]['parsed'] = $parsed;
+                }
+
+                // Ensure Family Tree portrait photo is attached if Tomb lacked one
+                if (empty($pool[$matchKey]['photo_url']) && !empty($m->photo)) {
+                    $tObj = !empty($pool[$matchKey]['tomb_id']) ? ($tombById[(int) $pool[$matchKey]['tomb_id']] ?? null) : null;
+                    $photos = ScheduledNotificationService::resolveDeceasedPhotos($tObj, $m);
+                    $pool[$matchKey]['photo_url'] = $photos['primary_url'];
+                    $pool[$matchKey]['photo_label'] = $photos['primary_label'];
+                    $pool[$matchKey]['portrait_url'] = $photos['portrait_url'];
+                    $pool[$matchKey]['headstone_url'] = $photos['headstone_url'];
                 }
             } else {
+                $key = isset($pool[$baseKey]) ? ($baseKey . '__ft_' . (int) $m->id) : $baseKey;
                 $photos = ScheduledNotificationService::resolveDeceasedPhotos(null, $m);
                 $pool[$key] = [
                     'norm_key' => $key,
@@ -441,24 +504,25 @@ class RemembranceTickerService
         if ($raw === null) {
             return null;
         }
+
+        // Strip invisible Unicode bidi/zero-width marks and non-breaking spaces
+        $cleaned = preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}\x{00A0}]/u', ' ', $raw) ?? $raw;
         $cleaned = str_replace(
             ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'],
             ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
-            trim($raw)
+            trim($cleaned)
         );
-        if ($cleaned === '' || strtolower($cleaned) === 'null' || $cleaned === '0000-00-00') {
+        if ($cleaned === '' || strtolower($cleaned) === 'null' || str_starts_with($cleaned, '0000-00-00')) {
             return null;
         }
 
-        $datePart = explode(' ', $cleaned)[0];
-        $parts = array_values(array_filter(preg_split('/[\/\-\.]+/', $datePart) ?: [], fn ($p) => $p !== ''));
-        if (count($parts) !== 3 || !ctype_digit($parts[0]) || !ctype_digit($parts[1]) || !ctype_digit($parts[2])) {
+        if (!preg_match('/^(\d{1,4})\s*[\/\-\.]\s*(\d{1,4})\s*[\/\-\.]\s*(\d{1,4})(?:\b|T|\s|$)/u', $cleaned, $m)) {
             return null;
         }
 
-        $p0 = (int) $parts[0];
-        $p1 = (int) $parts[1];
-        $p2 = (int) $parts[2];
+        $p0 = (int) $m[1];
+        $p1 = (int) $m[2];
+        $p2 = (int) $m[3];
 
         $year = null;
         $month = null;

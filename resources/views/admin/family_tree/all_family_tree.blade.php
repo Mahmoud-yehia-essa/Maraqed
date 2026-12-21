@@ -149,6 +149,145 @@
 #ftQuickPhotoModal .modal-title {
     color: #ffffff !important;
 }
+
+/* Unified Fixed Equal-Size Action Dock in Table */
+.ft-action-td {
+    width: 158px;
+    min-width: 158px;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.ft-action-dock {
+    display: inline-grid;
+    grid-template-columns: repeat(4, 32px);
+    gap: 5px;
+    padding: 4px 5px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 11px;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+}
+
+.ft-act-btn {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    max-width: 32px;
+    padding: 0;
+    margin: 0;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16.5px;
+    line-height: 1;
+    text-decoration: none !important;
+    border: 1px solid transparent;
+    box-sizing: border-box;
+    transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.ft-act-btn i {
+    line-height: 1;
+    display: block;
+}
+
+.ft-act-btn.ft-act-add {
+    background: #ecfdf5;
+    color: #059669;
+    border-color: #a7f3d0;
+}
+.ft-act-btn.ft-act-add:hover {
+    background: #059669;
+    color: #ffffff;
+    border-color: #059669;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.26);
+}
+
+.ft-act-btn.ft-act-edit {
+    background: #eff6ff;
+    color: #0284c7;
+    border-color: #bae6fd;
+}
+.ft-act-btn.ft-act-edit:hover {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #0284c7;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(2, 132, 199, 0.26);
+}
+
+.ft-act-btn.ft-act-vis {
+    background: #eef2ff;
+    color: #4f46e5;
+    border-color: #c7d2fe;
+}
+.ft-act-btn.ft-act-vis:hover {
+    background: #4f46e5;
+    color: #ffffff;
+    border-color: #4f46e5;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(79, 70, 229, 0.26);
+}
+
+.ft-act-btn.ft-act-vis-off {
+    background: #fffbeb;
+    color: #d97706;
+    border-color: #fde68a;
+}
+.ft-act-btn.ft-act-vis-off:hover {
+    background: #d97706;
+    color: #ffffff;
+    border-color: #d97706;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(217, 119, 6, 0.26);
+}
+
+.ft-act-btn.ft-act-del {
+    background: #fff1f2;
+    color: #e11d48;
+    border-color: #fecdd3;
+}
+.ft-act-btn.ft-act-del:hover {
+    background: #e11d48;
+    color: #ffffff;
+    border-color: #e11d48;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(225, 29, 72, 0.26);
+}
+
+.ft-act-btn[data-ft-tip]::after {
+    content: attr(data-ft-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%) translateY(3px);
+    background: #0f292e;
+    color: #ffe58f;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    box-shadow: 0 4px 10px rgba(15, 41, 46, 0.22);
+    transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+    z-index: 25;
+}
+
+.ft-act-btn[data-ft-tip]:hover::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+}
 </style>
 
 <!--breadcrumb-->
@@ -321,7 +460,7 @@
                                 <th>الحالة / تاريخ الوفاة</th>
                                 <th>اللون</th>
                                 <th>الأبناء</th>
-                                <th>الإجراء</th>
+                                <th class="text-center" style="width:158px;">الإجراء</th>
                                 <th class="text-center">الصورة</th>
                             </tr>
                         </thead>
@@ -367,36 +506,41 @@
                                               title="{{ $item->branch_color }}"></span>
                                     </td>
                                     <td>{{ $directKidsCount }}</td>
-                                    <td>
-                                        <div class="d-flex gap-1 flex-wrap">
+                                    <td class="ft-action-td">
+                                        <div class="ft-action-dock">
                                             <a href="{{ route('add.family.member', ['parent_id' => $item->id]) }}"
-                                               class="btn btn-sm btn-success"
-                                               title="إضافة ابن تحت هذا الاسم">
+                                               class="ft-act-btn ft-act-add"
+                                               data-ft-tip="إضافة ابن"
+                                               aria-label="إضافة ابن تحت هذا الاسم">
                                                 <i class="bx bx-plus"></i>
                                             </a>
                                             <a href="{{ route('edit.family.member', $item->id) }}"
-                                               class="btn btn-sm btn-info text-white"
-                                               title="تعديل">
-                                                <i class="fa fa-pencil"></i>
+                                               class="ft-act-btn ft-act-edit"
+                                               data-ft-tip="تعديل"
+                                               aria-label="تعديل">
+                                                <i class="bx bx-edit-alt"></i>
                                             </a>
                                             @if($item->status === 'active')
                                                 <a href="{{ route('inactive.family.member', $item->id) }}"
-                                                   class="btn btn-sm btn-primary"
-                                                   title="إخفاء">
-                                                    <i class="fa-solid fa-eye"></i>
+                                                   class="ft-act-btn ft-act-vis"
+                                                   data-ft-tip="إخفاء"
+                                                   aria-label="إخفاء">
+                                                    <i class="bx bx-show"></i>
                                                 </a>
                                             @else
                                                 <a href="{{ route('active.family.member', $item->id) }}"
-                                                   class="btn btn-sm btn-warning"
-                                                   title="إظهار">
-                                                    <i class="fa-solid fa-eye-slash"></i>
+                                                   class="ft-act-btn ft-act-vis-off"
+                                                   data-ft-tip="إظهار"
+                                                   aria-label="إظهار">
+                                                    <i class="bx bx-hide"></i>
                                                 </a>
                                             @endif
                                             <a href="{{ route('delete.family.member', $item->id) }}"
-                                               class="btn btn-sm btn-danger"
+                                               class="ft-act-btn ft-act-del"
                                                id="delete"
-                                               title="حذف">
-                                                <i class="fa fa-trash"></i>
+                                               data-ft-tip="حذف"
+                                               aria-label="حذف">
+                                                <i class="bx bx-trash"></i>
                                             </a>
                                         </div>
                                     </td>

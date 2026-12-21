@@ -792,11 +792,22 @@
             {{-- View B: Full Month Checklist Table for Manual Multi-Select --}}
             <div id="mqChecklistTableWrap" class="d-none p-3">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
-                    <div class="form-check mb-0">
-                        <input class="form-check-input" type="checkbox" id="mqCheckAllMonth" checked>
-                        <label class="form-check-label fw-bold small" for="mqCheckAllMonth">
-                            تحديد جميع الذكريات غير المجدولة في هذا الشهر
-                        </label>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" id="mqCheckAllMonth" checked>
+                            <label class="form-check-label fw-bold small" for="mqCheckAllMonth" id="mqCheckAllMonthLabel">
+                                تحديد جميع الذكريات غير المجدولة في هذا الشهر
+                            </label>
+                        </div>
+                        <select class="form-select form-select-sm w-auto fw-bold" id="mqChecklistDayFilter" style="font-size:12px;border-radius:8px;">
+                            <option value="all">كل أيام الشهر</option>
+                        </select>
+                        <input type="text"
+                               class="form-control form-control-sm w-auto"
+                               id="mqChecklistSearchInput"
+                               placeholder="بحث بالاسم داخل القائمة..."
+                               autocomplete="off"
+                               style="min-width:175px;font-size:12px;border-radius:8px;">
                     </div>
                     <button type="button" class="btn btn-sm fw-bold" id="mqScheduleSelectedBtn" style="background:#0f292e;color:#ffe58f;border-radius:8px;">
                         <i class="bx bx-calendar-plus"></i> جدولة المحددين (<span id="mqSelectedManualCount">0</span>)
@@ -898,19 +909,23 @@
                             {{-- Expandable Checklist Drawer inside Modal --}}
                             <div class="mq-modal-manual-drawer d-none" id="mqModalManualDrawer">
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                                    <div class="position-relative flex-grow-1" style="min-width:190px;">
+                                    <div class="d-flex flex-wrap align-items-center gap-1 flex-grow-1" style="min-width:220px;">
+                                        <select class="form-select form-select-sm w-auto fw-bold" id="mqModalManualDayFilter" style="font-size:11.5px;">
+                                            <option value="all">كل الأيام</option>
+                                        </select>
                                         <input type="text"
-                                               class="form-control form-control-sm"
+                                               class="form-control form-control-sm flex-grow-1"
                                                id="mqModalManualSearchInput"
                                                placeholder="ابحث بالاسم داخل قائمة الشهر..."
-                                               autocomplete="off">
+                                               autocomplete="off"
+                                               style="min-width:150px;">
                                     </div>
                                     <div class="d-flex align-items-center gap-1">
                                         <button type="button" class="btn btn-sm btn-dark py-1 px-2" id="mqModalSelectAllBtn" style="font-size:11.5px;">
-                                            <i class="bx bx-check-square"></i> تحديد الكل
+                                            <i class="bx bx-check-square"></i> تحديد المعروض
                                         </button>
                                         <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" id="mqModalUnselectAllBtn" style="font-size:11.5px;">
-                                            <i class="bx bx-x-circle"></i> إلغاء الكل
+                                            <i class="bx bx-x-circle"></i> إلغاء المعروض
                                         </button>
                                     </div>
                                 </div>
@@ -1052,6 +1067,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const tableWrapEl = document.getElementById('mqChecklistTableWrap');
     const checklistTbodyEl = document.getElementById('mqChecklistTbody');
     const checkAllMonthEl = document.getElementById('mqCheckAllMonth');
+    const checkAllMonthLabelEl = document.getElementById('mqCheckAllMonthLabel');
+    const checklistDayFilterEl = document.getElementById('mqChecklistDayFilter');
+    const checklistSearchInputEl = document.getElementById('mqChecklistSearchInput');
     const selectedManualCountEl = document.getElementById('mqSelectedManualCount');
 
     let isFitScreen = false;
@@ -1223,9 +1241,47 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         daysGridEl.innerHTML = gridHtml;
 
+        populateDayFilterOptions(mObj, byDay);
         renderChecklistTable(mObj);
         renderInspector(mObj);
         syncHorizontalScrollState();
+    }
+
+    function populateDayFilterOptions(mObj, byDay) {
+        const dayKeys = Object.keys(byDay).map(Number).sort(function (a, b) { return a - b; });
+        let tableOpts = '<option value="all">كل أيام الشهر (' + mObj.entries.length + ')</option>';
+        let modalOpts = '<option value="all">كل الأيام (' + mObj.entries.length + ')</option>';
+        dayKeys.forEach(function (d) {
+            const cnt = byDay[d] ? byDay[d].length : 0;
+            if (cnt > 0) {
+                const lbl = d + ' ' + esc(mObj.name) + ' (' + cnt + ')';
+                tableOpts += '<option value="' + d + '">' + lbl + '</option>';
+                modalOpts += '<option value="' + d + '">' + lbl + '</option>';
+            }
+        });
+        if (checklistDayFilterEl) {
+            checklistDayFilterEl.innerHTML = tableOpts;
+            checklistDayFilterEl.value = 'all';
+        }
+        if ( checklistSearchInputEl ) {
+            checklistSearchInputEl.value = '';
+        }
+        const modalDaySel = document.getElementById('mqModalManualDayFilter');
+        if (modalDaySel) {
+            modalDaySel.innerHTML = modalOpts;
+            modalDaySel.value = 'all';
+        }
+    }
+
+    function getVisibleChecklistEntries(mObj) {
+        if (!mObj || !Array.isArray(mObj.entries)) return [];
+        const dayVal = checklistDayFilterEl ? checklistDayFilterEl.value : 'all';
+        const q = checklistSearchInputEl ? checklistSearchInputEl.value.trim() : '';
+        return mObj.entries.filter(function (e) {
+            if (dayVal !== 'all' && Number(e.day) !== Number(dayVal)) return false;
+            if (q.length > 0 && e.name.indexOf(q) === -1 && String(e.day).indexOf(q) === -1) return false;
+            return true;
+        });
     }
 
     function renderChecklistTable(mObj) {
@@ -1236,8 +1292,15 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
+        const visibleEntries = getVisibleChecklistEntries(mObj);
+        if (visibleEntries.length === 0) {
+            checklistTbodyEl.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">لا توجد نتائج مطابقة للتصفية الحالية</td></tr>';
+            updateManualCountUI();
+            return;
+        }
+
         let rows = '';
-        mObj.entries.forEach(function (e) {
+        visibleEntries.forEach(function (e) {
             const checked = manualCheckedKeys.has(e.norm_key);
             const disabled = e.is_scheduled;
             rows +=
@@ -1279,8 +1342,15 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         if (checkAllMonthEl) {
             const mObj = getMonthObj(activeMonth);
-            const unschedTotal = mObj ? mObj.entries.filter(function (e) { return !e.is_scheduled; }).length : 0;
-            checkAllMonthEl.checked = unschedTotal > 0 && manualCheckedKeys.size >= unschedTotal;
+            const visibleUnsched = getVisibleChecklistEntries(mObj).filter(function (e) { return !e.is_scheduled; });
+            const allVisibleChecked = visibleUnsched.length > 0 && visibleUnsched.every(function (e) { return manualCheckedKeys.has(e.norm_key); });
+            checkAllMonthEl.checked = allVisibleChecked;
+            if (checkAllMonthLabelEl) {
+                const isFiltered = (checklistDayFilterEl && checklistDayFilterEl.value !== 'all') || (checklistSearchInputEl && checklistSearchInputEl.value.trim() !== '');
+                checkAllMonthLabelEl.textContent = isFiltered
+                    ? 'تحديد / إلغاء تحديد النتائج المعروضة (' + visibleUnsched.length + ')'
+                    : 'تحديد جميع الذكريات غير المجدولة في هذا الشهر';
+            }
         }
     }
 
@@ -1318,9 +1388,14 @@ document.addEventListener('DOMContentLoaded', function () {
             if (item.is_scheduled && item.scheduled_epoch_ms) {
                 let fTime = '';
                 try {
-                    fTime = new Date(Number(item.scheduled_epoch_ms)).toLocaleString('ar-KW', {
-                        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+                    const rawTime = new Date(Number(item.scheduled_epoch_ms)).toLocaleString('ar-KW-u-nu-latn', {
+                        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', numberingSystem: 'latn'
                     });
+                    fTime = (typeof window.mqToLatinDigits === 'function')
+                        ? window.mqToLatinDigits(rawTime)
+                        : rawTime
+                            .replace(/[\u0660-\u0669]/g, function (ch) { return String(ch.charCodeAt(0) - 0x0660); })
+                            .replace(/[\u06F0-\u06F9]/g, function (ch) { return String(ch.charCodeAt(0) - 0x06F0); });
                 } catch (e) {}
                 schedInfo = '<div class="mt-1"><span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:11px;">✓ مجدول تلقائياً (' + esc(fTime) + ')</span></div>';
             }
@@ -1403,7 +1478,13 @@ document.addEventListener('DOMContentLoaded', function () {
         daysGridEl.querySelectorAll('[data-day-cell]').forEach(function (c) {
             c.classList.toggle('is-selected', Number(c.getAttribute('data-day-cell')) === selectedDayFilter);
         });
-        renderInspector(getMonthObj(activeMonth));
+        const curMonthObj = getMonthObj(activeMonth);
+        if (checklistDayFilterEl) {
+            const optExists = selectedDayFilter !== null && checklistDayFilterEl.querySelector('option[value="' + selectedDayFilter + '"]');
+            checklistDayFilterEl.value = optExists ? String(selectedDayFilter) : 'all';
+            renderChecklistTable(curMonthObj);
+        }
+        renderInspector(curMonthObj);
     });
 
     // Smooth Horizontal Scrolling: Mouse Drag-to-Pan + Quick Arrow Buttons + Fit Toggle
@@ -1473,7 +1554,12 @@ document.addEventListener('DOMContentLoaded', function () {
     showAllDaysBtn.addEventListener('click', function () {
         selectedDayFilter = null;
         daysGridEl.querySelectorAll('[data-day-cell]').forEach(function (c) { c.classList.remove('is-selected'); });
-        renderInspector(getMonthObj(activeMonth));
+        const curMonthObj = getMonthObj(activeMonth);
+        if (checklistDayFilterEl && checklistDayFilterEl.value !== 'all') {
+            checklistDayFilterEl.value = 'all';
+            renderChecklistTable(curMonthObj);
+        }
+        renderInspector(curMonthObj);
     });
 
     // View Toggle (Grid vs Checklist)
@@ -1515,16 +1601,38 @@ document.addEventListener('DOMContentLoaded', function () {
     if (checkAllMonthEl) {
         checkAllMonthEl.addEventListener('change', function () {
             const mObj = getMonthObj(activeMonth);
-            manualCheckedKeys.clear();
+            const visibleUnsched = getVisibleChecklistEntries(mObj).filter(function (e) { return !e.is_scheduled; });
             if (checkAllMonthEl.checked) {
-                mObj.entries.forEach(function (e) {
-                    if (!e.is_scheduled) manualCheckedKeys.add(e.norm_key);
+                visibleUnsched.forEach(function (e) {
+                    manualCheckedKeys.add(e.norm_key);
+                });
+            } else {
+                visibleUnsched.forEach(function (e) {
+                    manualCheckedKeys.delete(e.norm_key);
                 });
             }
             checklistTbodyEl.querySelectorAll('.mq-manual-row-check:not(:disabled)').forEach(function (cb) {
-                cb.checked = checkAllMonthEl.checked;
+                cb.checked = manualCheckedKeys.has(cb.getAttribute('data-norm-key'));
             });
             updateManualCountUI();
+        });
+    }
+
+    if (checklistDayFilterEl) {
+        checklistDayFilterEl.addEventListener('change', function () {
+            const mObj = getMonthObj(activeMonth);
+            selectedDayFilter = checklistDayFilterEl.value === 'all' ? null : Number(checklistDayFilterEl.value);
+            daysGridEl.querySelectorAll('[data-day-cell]').forEach(function (c) {
+                c.classList.toggle('is-selected', Number(c.getAttribute('data-day-cell')) === selectedDayFilter);
+            });
+            renderChecklistTable(mObj);
+            renderInspector(mObj);
+        });
+    }
+
+    if (checklistSearchInputEl) {
+        checklistSearchInputEl.addEventListener('input', function () {
+            renderChecklistTable(getMonthObj(activeMonth));
         });
     }
 
@@ -1608,6 +1716,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const modalManualDrawerEl = document.getElementById('mqModalManualDrawer');
     const modalManualListEl = document.getElementById('mqModalManualList');
+    const modalManualDayFilterEl = document.getElementById('mqModalManualDayFilter');
     const modalManualSearchEl = document.getElementById('mqModalManualSearchInput');
     const modalSelectAllBtn = document.getElementById('mqModalSelectAllBtn');
     const modalUnselectAllBtn = document.getElementById('mqModalUnselectAllBtn');
@@ -1649,22 +1758,30 @@ document.addEventListener('DOMContentLoaded', function () {
         updateBulkSummaryLine();
     }
 
+    function getFilteredModalEntries(mObj) {
+        if (!mObj || !Array.isArray(mObj.entries)) return [];
+        const dayVal = modalManualDayFilterEl ? modalManualDayFilterEl.value : 'all';
+        const q = modalManualSearchEl ? modalManualSearchEl.value.trim() : '';
+        return mObj.entries.filter(function (e) {
+            if (dayVal !== 'all' && Number(e.day) !== Number(dayVal)) return false;
+            if (q.length > 0 && e.name.indexOf(q) === -1 && String(e.day).indexOf(q) === -1) return false;
+            return true;
+        });
+    }
+
     function renderModalManualChecklist() {
         if (!modalManualListEl) return;
         const mObj = getMonthObj(activeMonth);
-        const q = modalManualSearchEl ? modalManualSearchEl.value.trim() : '';
 
         if (!mObj || mObj.entries.length === 0) {
             modalManualListEl.innerHTML = '<div class="p-3 text-center text-muted small">لا توجد ذكريات مسجّلة في هذا الشهر</div>';
             return;
         }
 
-        const filteredEntries = q.length > 0
-            ? mObj.entries.filter(function (e) { return e.name.indexOf(q) !== -1 || String(e.day).indexOf(q) !== -1; })
-            : mObj.entries;
+        const filteredEntries = getFilteredModalEntries(mObj);
 
         if (filteredEntries.length === 0) {
-            modalManualListEl.innerHTML = '<div class="p-3 text-center text-muted small">لا توجد أسماء مطابقة للبحث في هذا الشهر</div>';
+            modalManualListEl.innerHTML = '<div class="p-3 text-center text-muted small">لا توجد أسماء مطابقة للبحث أو اليوم المحدد</div>';
             return;
         }
 
@@ -1731,11 +1848,15 @@ document.addEventListener('DOMContentLoaded', function () {
         modalManualSearchEl.addEventListener('input', renderModalManualChecklist);
     }
 
+    if (modalManualDayFilterEl) {
+        modalManualDayFilterEl.addEventListener('change', renderModalManualChecklist);
+    }
+
     if (modalSelectAllBtn) {
         modalSelectAllBtn.addEventListener('click', function () {
             const mObj = getMonthObj(activeMonth);
             if (!mObj) return;
-            mObj.entries.forEach(function (e) {
+            getFilteredModalEntries(mObj).forEach(function (e) {
                 if (!e.is_scheduled) manualCheckedKeys.add(e.norm_key);
             });
             bulkScope = 'manual';
@@ -1748,7 +1869,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (modalUnselectAllBtn) {
         modalUnselectAllBtn.addEventListener('click', function () {
-            manualCheckedKeys.clear();
+            const mObj = getMonthObj(activeMonth);
+            if (!mObj) return;
+            getFilteredModalEntries(mObj).forEach(function (e) {
+                manualCheckedKeys.delete(e.norm_key);
+            });
             bulkScope = 'manual';
             document.querySelectorAll('[data-bulk-scope]').forEach(function (x) {
                 x.classList.toggle('active', x.getAttribute('data-bulk-scope') === 'manual');
@@ -1764,6 +1889,9 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('mqModalMonthLabel').textContent = 'شهر ' + mObj.name + ' ' + mObj.target_year + 'م';
 
         if (modalManualSearchEl) modalManualSearchEl.value = '';
+        if (modalManualDayFilterEl) {
+            modalManualDayFilterEl.value = (preferManual && checklistDayFilterEl) ? checklistDayFilterEl.value : 'all';
+        }
         renderModalManualChecklist();
 
         const upcomingList = getCandidatesForScope(mObj, 'upcoming');

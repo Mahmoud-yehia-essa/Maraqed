@@ -306,7 +306,13 @@ class RemembranceCalendarController extends Controller
                 $createdCount++;
                 $coveredCount += $countOnDay;
             } else {
-                // Individual personalized notification per deceased person (staggered cleanly on same day)
+                // Individual personalized notification per deceased person (staggered cleanly within the same daytime window)
+                $countInDayGroup = count($dayGroup);
+                $effectiveStagger = $staggerMinutes;
+                if ($countInDayGroup > 1 && (($countInDayGroup - 1) * $staggerMinutes) > 480) {
+                    $effectiveStagger = max(1, (int) floor(480 / ($countInDayGroup - 1)));
+                }
+
                 foreach ($dayGroup as $idxOnDay => $gItem) {
                     $r = $gItem['rec'];
                     $p = $r['parsed'];
@@ -315,7 +321,7 @@ class RemembranceCalendarController extends Controller
                     $fDate = sprintf('%02d/%02d/%04d', $p['day'], $p['month'], $p['year']);
                     $isFemale = (($r['gender'] ?? 'male') === 'female');
 
-                    $scheduledUtc = $gItem['base_utc']->copy()->addMinutes($idxOnDay * $staggerMinutes);
+                    $scheduledUtc = $gItem['base_utc']->copy()->addMinutes($idxOnDay * $effectiveStagger);
 
                     $title = "ذكرى وفاة {$r['name']} — دعاء وترحّم";
                     $description = $this->composeMemorialHtml($r['name'], $isFemale, $fDate, $yrs, $r['block']);

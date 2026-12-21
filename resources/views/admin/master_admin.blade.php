@@ -154,6 +154,16 @@
 		}
 	</style>
 
+	<!-- Global Western Numerals Helper (0123456789) -->
+	<script>
+		window.mqToLatinDigits = function (value) {
+			if (value === null || value === undefined) return '';
+			return String(value)
+				.replace(/[\u0660-\u0669]/g, function (ch) { return String(ch.charCodeAt(0) - 0x0660); })
+				.replace(/[\u06F0-\u06F9]/g, function (ch) { return String(ch.charCodeAt(0) - 0x06F0); });
+		};
+	</script>
+
 	<title>*لوحة تحكم وادارة - تطبيق مراقد*</title>
 </head>
 
@@ -300,6 +310,100 @@
 </script>
 
 
+
+<!-- Global Control Panel Western Numerals Display Unifier (0123456789) -->
+<script>
+(function () {
+	var EASTERN_DIGIT_RE = /[\u0660-\u0669\u06F0-\u06F9]/;
+	var SKIP_TAGS = {
+		SCRIPT: true,
+		STYLE: true,
+		NOSCRIPT: true,
+		TEMPLATE: true,
+		TEXTAREA: true,
+		INPUT: true,
+		SELECT: true,
+		OPTION: true,
+		CODE: true,
+		PRE: true
+	};
+
+	function isSkippedElement(el) {
+		var cur = el;
+		while (cur && cur.nodeType === 1) {
+			if (SKIP_TAGS[cur.tagName]) return true;
+			if (cur.isContentEditable) return true;
+			if (cur.hasAttribute && cur.hasAttribute('data-preserve-digits')) return true;
+			if (cur.classList && (cur.classList.contains('tox') || cur.classList.contains('tox-tinymce') || cur.classList.contains('mce-content-body'))) {
+				return true;
+			}
+			cur = cur.parentElement;
+		}
+		return false;
+	}
+
+	function normalizeTextNode(textNode) {
+		if (!textNode || textNode.nodeType !== 3) return;
+		var val = textNode.nodeValue;
+		if (!val || !EASTERN_DIGIT_RE.test(val)) return;
+		if (isSkippedElement(textNode.parentElement)) return;
+		var converted = window.mqToLatinDigits(val);
+		if (converted !== val) {
+			textNode.nodeValue = converted;
+		}
+	}
+
+	function normalizeSubtree(root) {
+		if (!root) return;
+		if (root.nodeType === 3) {
+			normalizeTextNode(root);
+			return;
+		}
+		if (root.nodeType !== 1 || isSkippedElement(root)) return;
+		var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+		var node;
+		while ((node = walker.nextNode())) {
+			normalizeTextNode(node);
+		}
+	}
+
+	window.mqNormalizePageDigits = function (root) {
+		normalizeSubtree(root || document.body);
+	};
+
+	// Normalize all server-rendered content immediately (before DataTables indexes cells)
+	if (document.body) {
+		normalizeSubtree(document.body);
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		if (document.body) {
+			normalizeSubtree(document.body);
+		}
+	});
+
+	// Keep dynamically inserted content (AJAX, DataTables pagination, modals, toasts, chat) unified
+	if (typeof MutationObserver === 'function' && document.body) {
+		var mqDigitObserver = new MutationObserver(function (mutations) {
+			for (var i = 0; i < mutations.length; i++) {
+				var m = mutations[i];
+				if (m.type === 'characterData') {
+					normalizeTextNode(m.target);
+				} else if (m.type === 'childList' && m.addedNodes && m.addedNodes.length) {
+					for (var j = 0; j < m.addedNodes.length; j++) {
+						normalizeSubtree(m.addedNodes[j]);
+					}
+				}
+			}
+		});
+		mqDigitObserver.observe(document.body, {
+			childList: true,
+			subtree: true,
+			characterData: true
+		});
+	}
+})();
+</script>
 
 <!--Datatable-->
 <script src="{{ asset('backend/assets/plugins/datatable/js/jquery.dataTables.min.js') }}"></script>

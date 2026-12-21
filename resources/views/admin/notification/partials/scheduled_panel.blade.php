@@ -403,20 +403,30 @@ document.addEventListener('DOMContentLoaded', function () {
             pad2(d.getMinutes());
     }
 
+    function toLatinDigits(str) {
+        if (typeof window.mqToLatinDigits === 'function') {
+            return window.mqToLatinDigits(str);
+        }
+        return String(str === null || str === undefined ? '' : str)
+            .replace(/[\u0660-\u0669]/g, function (ch) { return String(ch.charCodeAt(0) - 0x0660); })
+            .replace(/[\u06F0-\u06F9]/g, function (ch) { return String(ch.charCodeAt(0) - 0x06F0); });
+    }
+
     function formatArabicDateTime(epochMs) {
         const d = new Date(Number(epochMs));
         if (isNaN(d.getTime())) return '—';
         try {
-            return d.toLocaleString('ar-KW', {
+            return toLatinDigits(d.toLocaleString('ar-KW-u-nu-latn', {
                 weekday: 'short',
                 year: 'numeric',
                 month: 'short',
                 day: 'numeric',
                 hour: '2-digit',
-                minute: '2-digit'
-            });
+                minute: '2-digit',
+                numberingSystem: 'latn'
+            }));
         } catch (e) {
-            return d.toLocaleString();
+            return toLatinDigits(d.toLocaleString('en-GB'));
         }
     }
 
