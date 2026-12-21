@@ -660,16 +660,48 @@ class FamilyTreeController extends Controller
             ], 422, [], JSON_UNESCAPED_UNICODE);
         }
 
-        $photoName = null;
-        if ($request->hasFile('photo') && $request->file('photo')->isValid()) {
-            $dir = public_path('family_tree_photos');
-            if (!is_dir($dir)) {
-                mkdir($dir, 0755, true);
-            }
-            $file = $request->file('photo');
-            $photoName = 'req_' . date('YmdHi') . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move($dir, $photoName);
+        $birthDateInput = self::normalizeArabicDigits(trim((string) $request->input('proposed_birth_date')));
+        if ($birthDateInput === '') {
+            return response()->json([
+                'status' => false,
+                'message' => 'يرجى اختيار تاريخ الميلاد (اليوم والشهر والسنة).',
+            ], 422, [], JSON_UNESCAPED_UNICODE);
         }
+
+        $requesterPhone = self::normalizeArabicDigits(trim((string) $request->input('requester_phone')));
+        $phoneDigitsOnly = preg_replace('/\D+/', '', $requesterPhone);
+        if ($requesterPhone === '' || strlen((string) $phoneDigitsOnly) < 7) {
+            return response()->json([
+                'status' => false,
+                'message' => 'يرجى إدخال رقم هاتف صحيح للتواصل.',
+            ], 422, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        if (!$request->hasFile('photo') || !$request->file('photo')->isValid()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'يرجى إرفاق صورة شخصية أو وثيقة رسمية / تاريخية.',
+            ], 422, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif', 'pdf', 'doc', 'docx'];
+        $file = $request->file('photo');
+        $rawExt = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string) $file->getClientOriginalExtension()));
+        if ($rawExt === '' || !in_array($rawExt, $allowedExtensions, true)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'صيغة المرفق غير مدعومة؛ يرجى إرفاق صورة أو ملف PDF أو مستند Word.',
+            ], 422, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $dir = public_path('family_tree_photos');
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $photoName = 'req_' . date('YmdHi') . '_' . uniqid() . '.' . $rawExt;
+        $file->move($dir, $photoName);
+
+        $deathDateInput = self::normalizeArabicDigits(trim((string) $request->input('proposed_death_date')));
 
         $created = FamilyTreeRequest::create([
             'request_type' => $requestType,
@@ -680,16 +712,16 @@ class FamilyTreeController extends Controller
             'proposed_relation_type' => in_array($request->input('proposed_relation_type'), ['child', 'spouse'], true)
                 ? $request->input('proposed_relation_type')
                 : 'child',
-            'proposed_birth_date' => trim((string) $request->input('proposed_birth_date')) ?: null,
+            'proposed_birth_date' => $birthDateInput ?: null,
             'proposed_is_deceased' => $request->boolean('proposed_is_deceased'),
-            'proposed_death_date' => trim((string) $request->input('proposed_death_date')) ?: null,
+            'proposed_death_date' => $deathDateInput ?: null,
             'proposed_death_note' => trim((string) $request->input('proposed_death_note')) ?: null,
             'proposed_honor_badge' => trim((string) $request->input('proposed_honor_badge')) ?: null,
             'proposed_occupation' => trim((string) $request->input('proposed_occupation')) ?: null,
             'proposed_biography' => trim((string) $request->input('proposed_biography')) ?: null,
             'proposed_photo' => $photoName,
             'requester_name' => $requesterName,
-            'requester_phone' => trim((string) $request->input('requester_phone')) ?: null,
+            'requester_phone' => $requesterPhone,
             'requester_note' => trim((string) $request->input('requester_note')) ?: null,
             'status' => 'pending',
         ]);
@@ -762,7 +794,7 @@ class FamilyTreeController extends Controller
                 'biography' => $reqItem->proposed_biography,
                 'branch_color' => optional($parent)->branch_color ?? '#2B6466',
                 'pastel_color' => optional($parent)->pastel_color ?? '#F3F8F7',
-                'photo' => $reqItem->proposed_photo,
+                'photo' => self::isImageAttachment($reqItem->proposed_photo) ? $reqItem->proposed_photo : null,
                 'sort_order' => $nextOrder,
                 'status' => 'active',
             ]);
@@ -810,7 +842,7 @@ class FamilyTreeController extends Controller
             if (!empty($reqItem->proposed_biography)) {
                 $updates['biography'] = $reqItem->proposed_biography;
             }
-            if (!empty($reqItem->proposed_photo)) {
+            if (!empty($reqItem->proposed_photo) && self::isImageAttachment($reqItem->proposed_photo)) {
                 if (empty($target->photo)) {
                     $updates['photo'] = $reqItem->proposed_photo;
                 } else {
@@ -1404,5 +1436,24 @@ class FamilyTreeController extends Controller
             }
             $node->delete();
         }
+    }
+
+    private static function normalizeArabicDigits(string $input): string
+    {
+        return strtr($input, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        ]);
+    }
+
+    private static function isImageAttachment(?string $filename): bool
+    {
+        if (empty($filename)) {
+            return false;
+        }
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        return in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif'], true);
     }
 }

@@ -86,12 +86,27 @@
                                         <div class="small text-muted mt-1">{{ $req->proposed_biography }}</div>
                                     @endif
                                     @if($req->proposed_photo)
+                                        @php
+                                            $attUrl = url('family_tree_photos/' . $req->proposed_photo);
+                                            $attExt = strtolower(pathinfo($req->proposed_photo, PATHINFO_EXTENSION));
+                                            $isImgAtt = in_array($attExt, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'heic', 'heif'], true);
+                                        @endphp
                                         <div class="mt-2">
-                                            <a href="{{ url('family_tree_photos/' . $req->proposed_photo) }}" target="_blank">
-                                                <img src="{{ url('family_tree_photos/' . $req->proposed_photo) }}"
-                                                     alt="proposed" class="rounded border"
-                                                     style="width:56px;height:56px;object-fit:cover;">
-                                            </a>
+                                            @if($isImgAtt)
+                                                <a href="{{ $attUrl }}" target="_blank" class="d-inline-flex align-items-center gap-2 text-decoration-none">
+                                                    <img src="{{ $attUrl }}"
+                                                         alt="proposed" class="rounded border"
+                                                         style="width:56px;height:56px;object-fit:cover;">
+                                                    <span class="badge bg-light text-dark border">
+                                                        <i class="bx bx-show"></i> معاينة الصورة
+                                                    </span>
+                                                </a>
+                                            @else
+                                                <a href="{{ $attUrl }}" target="_blank" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
+                                                    <i class="bx {{ $attExt === 'pdf' ? 'bxs-file-pdf text-danger' : 'bxs-file-doc text-primary' }} fs-5"></i>
+                                                    <span>معاينة الوثيقة المرفقة ({{ strtoupper($attExt ?: 'DOC') }})</span>
+                                                </a>
+                                            @endif
                                         </div>
                                     @endif
                                 </td>
