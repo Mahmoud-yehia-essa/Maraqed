@@ -1,7 +1,7 @@
 @extends('admin.master_admin')
 @section('admin')
 @php
-    $maraqedLogoUrl = asset('backend/assets/images/logo-icon.png');
+    $maraqedLogoUrl = asset('backend/assets/images/logo-icon.png') . '?v=2.0';
     $authAdminUser = Auth::user();
     $adminAvatarUrl = ($authAdminUser && !empty($authAdminUser->Photo) && $authAdminUser->Photo !== 'non' && is_file(public_path('users/' . $authAdminUser->Photo)))
         ? asset('users/' . $authAdminUser->Photo)
@@ -176,11 +176,10 @@
         position: relative;
         width: 44px;
         height: 44px;
-        border-radius: 14px;
-        background: #ffffff;
-        padding: 3px;
-        border: 1.5px solid #d4af37;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        border-radius: 12px;
+        background: transparent;
+        padding: 0;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
         flex-shrink: 0;
         display: flex;
         align-items: center;

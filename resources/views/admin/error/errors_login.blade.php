@@ -6,7 +6,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<!--favicon-->
-	<link rel="icon" href="{{ asset('backend/assets/images/favicon-32x32.png') }}" type="image/png" />
+	<link rel="icon" href="{{ asset('backend/assets/images/favicon-32x32.png') }}?v=2.0" type="image/png" />
 <!-- loader-->
 <link href="{{ asset('backend/assets/css/pace.min.css') }}" rel="stylesheet" />
 <script src="{{ asset('backend/assets/js/pace.min.js') }}"></script>
@@ -20,7 +20,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@200..1000&display=swap" rel="stylesheet">
 
-<title>لوحة تحكم - تطبيق چريمبة</title>
+<title>لوحة تحكم - تطبيق مراقد</title>
 <style>
 
 		body
@@ -40,7 +40,7 @@
 		<div class="error-404 d-flex align-items-center justify-content-center">
 			<div class="card shadow-none bg-transparent">
 				<div class="card-body text-center">
-                    <img src="{{ asset('backend/assets/images/logo-icon.png') }}" class="img-fluid" width="200" alt=""/>
+                    <img src="{{ asset('backend/assets/images/logo-icon.png') }}?v=2.0" class="img-fluid mb-3" width="160" alt="شعار مراقد"/>
 
                     <h2>مرحبا</h2>
                     <h3>{{auth()->user()->Name}}</h3>

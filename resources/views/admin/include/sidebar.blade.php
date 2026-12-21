@@ -1,8 +1,10 @@
 <div class="sidebar-wrapper" data-simplebar="true">
     <div class="sidebar-header">
         <div>
-            <img src="{{ asset('backend/assets/images/logo-icon.png') }}" class="logo-icon" alt="logo icon">
-
+            <img src="{{ asset('backend/assets/images/logo-icon.png') }}?v=2.0"
+                 class="logo-icon"
+                 style="width: 38px; height: 38px; object-fit: contain;"
+                 alt="شعار مراقد">
         </div>
         <div>
             <h4 class="logo-text"> تطبيق مراقد</h4>
