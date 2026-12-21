@@ -31,6 +31,23 @@ Route::get('/', function () {
     return redirect()->route('dashboard');
 });
 
+// Public brand assets served directly from resources/brand (avoids public/ permission & CDN extension-cache issues)
+Route::get('/brand-media/{asset}', function (string $asset) {
+    $map = [
+        'hero-2-0' => 'logo_maraqed_2_0.png',
+        'logo-2-0' => 'logo_mraqed_2_0.png',
+        'favicon-2-0' => 'favicon_maraqed_2_0.png',
+    ];
+    abort_unless(isset($map[$asset]), 404);
+    $path = resource_path('brand/' . $map[$asset]);
+    abort_unless(is_file($path), 404);
+
+    return response()->file($path, [
+        'Content-Type' => 'image/png',
+        'Cache-Control' => 'public, max-age=31536000, immutable',
+    ]);
+})->where('asset', '[a-z0-9\-]+')->name('brand.asset');
+
 // Route::get('/dashboard', function () {
 //     return view('dashboard');
 // })->middleware(['auth', 'verified'])->name('dashboard');

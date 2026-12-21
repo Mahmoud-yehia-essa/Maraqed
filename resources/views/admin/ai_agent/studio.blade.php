@@ -1,7 +1,7 @@
 @extends('admin.master_admin')
 @section('admin')
 @php
-    $maraqedLogoUrl = asset('backend/assets/images/logo_mraqed_2_0.png');
+    $maraqedLogoUrl = route('brand.asset', 'logo-2-0');
     $authAdminUser = Auth::user();
     $adminAvatarUrl = ($authAdminUser && !empty($authAdminUser->Photo) && $authAdminUser->Photo !== 'non' && is_file(public_path('users/' . $authAdminUser->Photo)))
         ? asset('users/' . $authAdminUser->Photo)

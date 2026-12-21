@@ -1,1 +1,1 @@
-<img src="{{ asset('backend/assets/images/logo_mraqed_2_0.png') }}" alt="شعار مراقد" {{ $attributes }} />
+<img src="{{ route('brand.asset', 'logo-2-0') }}" alt="شعار مراقد" {{ $attributes }} />
