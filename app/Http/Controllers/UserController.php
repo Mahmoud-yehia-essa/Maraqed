@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Notification;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -131,9 +132,23 @@ class UserController extends Controller
 
 
 
+        $normalizedEmail = $this->normalizeEmailValue($request->email);
+        $normalizedTel = $this->normalizePhoneValue($request->Tel);
+
+        $dupErrors = [];
+        if ($normalizedEmail !== null && $this->emailAlreadyExists($normalizedEmail, (int) $user->id)) {
+            $dupErrors['email'] = 'البريد الإلكتروني مسجّل مسبقاً لحساب آخر.';
+        }
+        if ($normalizedTel !== '' && $this->phoneAlreadyExists($normalizedTel, (int) $user->id)) {
+            $dupErrors['Tel'] = 'رقم الهاتف مسجّل مسبقاً لحساب آخر.';
+        }
+        if (!empty($dupErrors)) {
+            return redirect()->back()->withErrors($dupErrors)->withInput();
+        }
+
         $user->Name = $request->Name;
-        $user->Tel = $request->Tel;
-        $user->email = $request->email;
+        $user->Tel = $normalizedTel !== '' ? $normalizedTel : $request->Tel;
+        $user->email = $normalizedEmail;
         $user->Tel2 = $request->Tel2;
         $user->role = $request->role;
 
@@ -199,6 +214,22 @@ class UserController extends Controller
 
 
 
+        $normalizedEmail = $this->normalizeEmailValue($request->email);
+        $normalizedTel = $this->normalizePhoneValue($request->Tel);
+
+        $dupErrors = [];
+        if ($normalizedTel === '') {
+            $dupErrors['Tel'] = 'حقل رقم الهاتف مطلوب.';
+        } elseif ($this->phoneAlreadyExists($normalizedTel)) {
+            $dupErrors['Tel'] = 'رقم الهاتف مسجّل مسبقاً لحساب آخر.';
+        }
+        if ($normalizedEmail !== null && $this->emailAlreadyExists($normalizedEmail)) {
+            $dupErrors['email'] = 'البريد الإلكتروني مسجّل مسبقاً لحساب آخر.';
+        }
+        if (!empty($dupErrors)) {
+            return redirect()->back()->withErrors($dupErrors)->withInput();
+        }
+
         $password = "";
 
         if($request->password != "")
@@ -229,9 +260,9 @@ class UserController extends Controller
         User::create([
             'Name' => $request->Name,
 
-            'email' => $request->email,
+            'email' => $normalizedEmail,
 
-            'Tel' => $request->Tel,
+            'Tel' => $normalizedTel,
 
             'role' => $request->role,
             'Tel2' => $request->Tel2,
@@ -311,22 +342,110 @@ class UserController extends Controller
 
     /// Api
 
+    private function normalizeEmailValue(?string $email): ?string
+    {
+        if ($email === null) {
+            return null;
+        }
+        $trimmed = trim(preg_replace('/[\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $email) ?? '');
+        if ($trimmed === '') {
+            return null;
+        }
+        return mb_strtolower($trimmed, 'UTF-8');
+    }
+
+    private function normalizePhoneValue(?string $phone): string
+    {
+        if ($phone === null) {
+            return '';
+        }
+        $western = strtr($phone, [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        ]);
+        $cleaned = preg_replace('/[\s\-\(\)\.\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $western) ?? '';
+        $cleaned = trim($cleaned);
+        if ($cleaned === '') {
+            return '';
+        }
+        if (str_starts_with($cleaned, '00')) {
+            $cleaned = '+' . substr($cleaned, 2);
+        }
+        $hasPlus = str_starts_with($cleaned, '+');
+        $digits = preg_replace('/\D+/', '', $cleaned) ?? '';
+        if ($digits === '') {
+            return '';
+        }
+        return ($hasPlus ? '+' : '+') . $digits;
+    }
+
+    private function phoneDigitsSqlExpression(): string
+    {
+        $cleanSql = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(Tel), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')";
+        return "CASE
+            WHEN SUBSTR($cleanSql, 1, 1) = '+' THEN SUBSTR($cleanSql, 2)
+            WHEN SUBSTR($cleanSql, 1, 2) = '00' THEN SUBSTR($cleanSql, 3)
+            ELSE $cleanSql
+        END";
+    }
+
+    private function emailAlreadyExists(?string $normalizedEmail, ?int $ignoreUserId = null): bool
+    {
+        if ($normalizedEmail === null || $normalizedEmail === '') {
+            return false;
+        }
+        $query = User::whereNotNull('email')
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail]);
+        if ($ignoreUserId !== null) {
+            $query->where('id', '!=', $ignoreUserId);
+        }
+        return $query->exists();
+    }
+
+    private function phoneAlreadyExists(string $normalizedPhone, ?int $ignoreUserId = null): bool
+    {
+        if ($normalizedPhone === '') {
+            return false;
+        }
+        $digitsOnly = ltrim($normalizedPhone, '+');
+        if ($digitsOnly === '') {
+            return false;
+        }
+        $digitsSql = $this->phoneDigitsSqlExpression();
+        $query = User::whereNotNull('Tel')
+            ->whereRaw("$digitsSql = ?", [$digitsOnly]);
+        if ($ignoreUserId !== null) {
+            $query->where('id', '!=', $ignoreUserId);
+        }
+        return $query->exists();
+    }
+
     public function getUserByPhoneApi(Request $request)
     {
-        $phone = trim((string) $request->phone);
+        $rawInput = trim((string) $request->phone);
 
-        if ($phone !== '' && str_contains($phone, '@')) {
-            $users = User::whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower($phone)])->get();
+        if ($rawInput !== '' && str_contains($rawInput, '@')) {
+            $normalizedEmail = $this->normalizeEmailValue($rawInput);
+            $users = $normalizedEmail !== null
+                ? User::whereNotNull('email')
+                    ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+                    ->get()
+                : collect();
             return response()->json($users);
         }
 
-        $users = User::whereRaw("
-            CASE
-                WHEN LEFT(REPLACE(Tel, ' ', ''), 1) = '+'
-                THEN REPLACE(Tel, ' ', '')
-                ELSE CONCAT('+', REPLACE(Tel, ' ', ''))
-            END = ?
-        ", [$phone])->get();
+        $normalizedPhone = $this->normalizePhoneValue($rawInput);
+        $digitsOnly = ltrim($normalizedPhone, '+');
+        if ($digitsOnly === '') {
+            return response()->json([]);
+        }
+
+        $digitsSql = $this->phoneDigitsSqlExpression();
+        $users = User::whereNotNull('Tel')
+            ->whereRaw("$digitsSql = ?", [$digitsOnly])
+            ->get();
 
         return response()->json($users);
     }
@@ -372,18 +491,76 @@ class UserController extends Controller
 
 
 
-public function registerApi(Request $request) {
+public function registerApi(Request $request)
+{
+    $name = trim((string) $request->input('Name', ''));
+    $normalizedTel = $this->normalizePhoneValue($request->input('Tel'));
+    $normalizedEmail = $this->normalizeEmailValue($request->input('email'));
+    $normalizedTel2 = $this->normalizePhoneValue($request->input('Tel2'));
 
-    // Create user
-    $userCreated = User::create([
-        'Name' => $request->Name,
-        'Tel' => $request->Tel,
-        'email' => $request->email,
-        'Tel2' => $request->Tel2,
-        'Photo' => $request->Photo,
-        'status' => $request->filled('status') ? $request->status : 'inactive',
+    if ($normalizedTel === '' || strlen(ltrim($normalizedTel, '+')) < 7) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'missing_phone',
+            'message' => 'الرجاء إدخال رقم هاتف صحيح.',
+        ], 422);
+    }
 
-    ]);
+    if ($normalizedEmail !== null && !filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL)) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'invalid_email',
+            'message' => 'الرجاء إدخال بريد إلكتروني صحيح.',
+        ], 422);
+    }
+
+    $emailDuplicate = $this->emailAlreadyExists($normalizedEmail);
+    $phoneDuplicate = $this->phoneAlreadyExists($normalizedTel);
+
+    if ($emailDuplicate && $phoneDuplicate) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'duplicate_both',
+            'message' => 'البريد الإلكتروني ورقم الهاتف مسجّلان مسبقاً في التطبيق. يرجى تسجيل الدخول أو استخدام بيانات مختلفة.',
+        ], 409);
+    }
+
+    if ($emailDuplicate) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'duplicate_email',
+            'message' => 'البريد الإلكتروني مسجّل مسبقاً لحساب آخر، يرجى استخدام بريد إلكتروني مختلف.',
+        ], 409);
+    }
+
+    if ($phoneDuplicate) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'duplicate_phone',
+            'message' => 'رقم الهاتف مسجّل مسبقاً في التطبيق، يرجى تسجيل الدخول به أو استخدام رقم هاتف آخر.',
+        ], 409);
+    }
+
+    // Create user safely (also catch unique constraint race conditions)
+    try {
+        $userCreated = User::create([
+            'Name' => $name !== '' ? $name : $request->Name,
+            'Tel' => $normalizedTel,
+            'email' => $normalizedEmail,
+            'Tel2' => $normalizedTel2 !== '' ? $normalizedTel2 : $request->Tel2,
+            'Photo' => $request->Photo,
+            'status' => $request->filled('status') ? $request->status : 'inactive',
+        ]);
+    } catch (QueryException $e) {
+        if ((string) $e->getCode() === '23000') {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'duplicate_phone',
+                'message' => 'البريد الإلكتروني أو رقم الهاتف مسجّل مسبقاً في التطبيق.',
+            ], 409);
+        }
+        throw $e;
+    }
 
     if ($userCreated) {
         $token = $userCreated->createToken('ourapptoken')->plainTextToken;
@@ -431,33 +608,45 @@ public function registerApi(Request $request) {
 
       public function editUserApi(Request $request)
     {
-
-
         $user_id = $request->id;
-
         $user = User::findOrFail($user_id);
 
+        $normalizedEmail = $this->normalizeEmailValue($request->email);
+        $normalizedTel = $this->normalizePhoneValue($request->Tel);
 
+        $emailDuplicate = $this->emailAlreadyExists($normalizedEmail, (int) $user->id);
+        $phoneDuplicate = $normalizedTel !== '' && $this->phoneAlreadyExists($normalizedTel, (int) $user->id);
 
+        if ($emailDuplicate && $phoneDuplicate) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'duplicate_both',
+                'message' => 'البريد الإلكتروني ورقم الهاتف مسجّلان مسبقاً لحساب آخر.',
+            ], 409);
+        }
 
+        if ($emailDuplicate) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'duplicate_email',
+                'message' => 'البريد الإلكتروني مسجّل مسبقاً لحساب آخر.',
+            ], 409);
+        }
 
-
-
+        if ($phoneDuplicate) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'duplicate_phone',
+                'message' => 'رقم الهاتف مسجّل مسبقاً لحساب آخر.',
+            ], 409);
+        }
 
         $user->Name = $request->Name;
-        $user->Tel = $request->Tel;
-        $user->email = $request->email;
+        $user->Tel = $normalizedTel !== '' ? $normalizedTel : $request->Tel;
+        $user->email = $normalizedEmail;
         $user->Tel2 = $request->Tel2;
-
-
-
         $user->Photo = $request->Photo;
-        // $user->address = $request->address;
         $user->save();
-
-
-
-
 
         $token = "Non";
 
@@ -467,13 +656,6 @@ public function registerApi(Request $request) {
             'user' => $user, // Return all user data
             'token' => $token
         ], 200);
-
-
-
-
-
-
-
     }
 
    public function uploadUpadteImageApi(Request $request,$user_id)
