@@ -448,11 +448,16 @@ class AdminBellController extends Controller
     public function quickActivateUser($id)
     {
         $user = User::findOrFail($id);
+        $wasActive = strtolower((string) ($user->status ?? '')) === 'active';
         $user->update(['status' => 'active']);
+
+        if (!$wasActive) {
+            UserController::notifyUserAccountActivated($user);
+        }
 
         return response()->json([
             'status' => true,
-            'message' => 'تم تفعيل حساب العضو «' . ($user->Name ?: ('#' . $user->id)) . '» بنجاح',
+            'message' => 'تم تفعيل حساب العضو «' . ($user->Name ?: ('#' . $user->id)) . '» وإرسال إشعار التفعيل بنجاح',
             'bell' => self::buildBellPayload((int) Auth::id()),
         ], 200, [], JSON_UNESCAPED_UNICODE);
     }

@@ -181,6 +181,35 @@ class AuthOtpService
             ];
         }
 
+        // Email login: admin activation is sufficient — allow direct login without sending an Email OTP
+        if ($mode === 'email') {
+            $sessionPhone = self::normalizePhone($user->Tel ?? '');
+            if ($sessionPhone === '') {
+                $sessionPhone = self::normalizeEmail($user->email ?? '');
+            }
+
+            return [
+                'success' => true,
+                'http_status' => 200,
+                'code_key' => 'direct_email_login',
+                'direct_login' => true,
+                'message' => 'تم تسجيل الدخول بنجاح.',
+                'session_phone' => $sessionPhone,
+                'user' => [
+                    'id' => $user->id,
+                    'Name' => $user->Name,
+                    'Tel' => $user->Tel,
+                    'email' => $user->email,
+                    'Tel2' => $user->Tel2,
+                    'Photo' => $user->Photo,
+                    'role' => $user->role,
+                    'status' => $user->status,
+                    'created_at' => $user->created_at,
+                    'updated_at' => $user->updated_at,
+                ],
+            ];
+        }
+
         // Enforce lightweight resend cooldown to prevent accidental double-taps/spam
         $recent = DB::table('otp_verifications')
             ->where('user_id', $user->id)

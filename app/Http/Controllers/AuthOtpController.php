@@ -26,10 +26,13 @@ class AuthOtpController extends Controller
         return response()->json([
             'success' => $result['success'],
             'code_key' => $result['code_key'],
+            'direct_login' => $result['direct_login'] ?? false,
             'message' => $result['message'],
             'masked_email' => $result['masked_email'] ?? null,
             'expires_in' => $result['expires_in'] ?? null,
             'retry_after' => $result['retry_after'] ?? null,
+            'session_phone' => $result['session_phone'] ?? null,
+            'user' => $result['user'] ?? null,
         ], $result['http_status'], [], JSON_UNESCAPED_UNICODE);
     }
 

@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Notification;
+use App\Services\FirebaseNotificationService;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 
 use App\Imports\ExcelImport;
 use Maatwebsite\Excel\Facades\Excel;
@@ -331,12 +334,86 @@ class UserController extends Controller
         return redirect()->back()->with($notification);
     }// End Method
       public function userActive($id){
-        User::findOrFail($id)->update(['status' => 'active']);
+        $user = User::findOrFail($id);
+        $wasActive = strtolower((string) ($user->status ?? '')) === 'active';
+        $user->update(['status' => 'active']);
+
+        if (!$wasActive) {
+            self::notifyUserAccountActivated($user);
+        }
+
         $notification = array(
-            'message' => 'مفعل',
+            'message' => 'تم تفعيل الحساب وإرسال إشعار للعضو بنجاح',
             'alert-type' => 'success'
         );
         return redirect()->back()->with($notification);
+    }
+
+    /**
+     * Records an in-app notification and dispatches a Push Notification (FCM)
+     * to the member immediately when Admin activates their account.
+     *
+     * @return array{pushed: bool, has_token: bool}
+     */
+    public static function notifyUserAccountActivated(User $user): array
+    {
+        $displayName = trim((string) ($user->Name ?? ''));
+        $title = 'تم تفعيل حسابك في تطبيق مراقد';
+        $body = 'أهلاً بك ' . ($displayName !== '' ? $displayName : 'عضونا الكريم')
+            . '، تمت الموافقة على تفعيل حسابك من قِبل الإدارة ويمكنك الآن الدخول واستخدام التطبيق.';
+
+        // 1) Persist in user's in-app notifications list
+        try {
+            Notification::insert([
+                'user_id' => $user->id,
+                'title' => $title,
+                'des' => '<p>' . e($body) . '</p>',
+                'user_view' => 'no',
+                'created_at' => Carbon::now(),
+                'updated_at' => Carbon::now(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Failed to record activation notification in DB', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        // 2) Dispatch live FCM Push Notification if device token is registered
+        $deviceToken = trim((string) ($user->token ?? ''));
+        if ($deviceToken === '' || strtolower($deviceToken) === 'null' || strtolower($deviceToken) === 'non') {
+            return ['pushed' => false, 'has_token' => false];
+        }
+
+        $badgeCount = 1;
+        try {
+            $badgeCount = max(
+                1,
+                (int) Notification::where('user_id', $user->id)
+                    ->where('user_view', 'no')
+                    ->count()
+            );
+        } catch (\Throwable $e) {
+        }
+
+        try {
+            $response = (new FirebaseNotificationService())->sendNotification(
+                $deviceToken,
+                $title,
+                $body,
+                'account_activated',
+                'active',
+                $badgeCount
+            );
+            $pushed = is_array($response) && !isset($response['error']);
+            return ['pushed' => $pushed, 'has_token' => true];
+        } catch (\Throwable $e) {
+            Log::warning('Failed to dispatch activation FCM push', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
+            ]);
+            return ['pushed' => false, 'has_token' => true];
+        }
     }
 
 
@@ -543,14 +620,18 @@ public function registerApi(Request $request)
 
     // Create user safely (also catch unique constraint race conditions)
     try {
-        $userCreated = User::create([
+        $userPayload = [
             'Name' => $name !== '' ? $name : $request->Name,
             'Tel' => $normalizedTel,
             'email' => $normalizedEmail,
             'Tel2' => $normalizedTel2 !== '' ? $normalizedTel2 : $request->Tel2,
             'Photo' => $request->Photo,
             'status' => $request->filled('status') ? $request->status : 'inactive',
-        ]);
+        ];
+        if ($request->filled('token')) {
+            $userPayload['token'] = trim((string) $request->input('token'));
+        }
+        $userCreated = User::create($userPayload);
     } catch (QueryException $e) {
         if ((string) $e->getCode() === '23000') {
             return response()->json([
