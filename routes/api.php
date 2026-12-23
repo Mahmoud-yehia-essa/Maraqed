@@ -10,6 +10,7 @@ use App\Http\Controllers\AppVersionController;
 use App\Http\Controllers\FamilyTreeController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\AiAgentController;
+use App\Http\Controllers\AuthOtpController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -34,6 +35,9 @@ Route::post('/get/block',[BlockController::class,'getBlockApi']);
 
 
 Route::post('/get/user/phone',[UserController::class,'getUserByPhoneApi']);
+
+Route::post('/auth/otp/request', [AuthOtpController::class, 'requestOtp']);
+Route::post('/auth/otp/verify', [AuthOtpController::class, 'verifyOtp']);
 
 
 

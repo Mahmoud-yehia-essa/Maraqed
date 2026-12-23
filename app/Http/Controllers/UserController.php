@@ -313,7 +313,12 @@ class UserController extends Controller
 
     public function getUserByPhoneApi(Request $request)
     {
-        $phone = $request->phone;
+        $phone = trim((string) $request->phone);
+
+        if ($phone !== '' && str_contains($phone, '@')) {
+            $users = User::whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower($phone)])->get();
+            return response()->json($users);
+        }
 
         $users = User::whereRaw("
             CASE
