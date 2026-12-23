@@ -205,7 +205,7 @@
 
             <div class="section">
                 <h2>1. نظرة عامة</h2>
-                <p>تنطبق سياسة الخصوصية هذه على تطبيق الهاتف المحمول <strong>«مراقد» (Maraqed)</strong> المقدّم كخدمة مجانية من قِبل <strong>نادر معرفي</strong> («مقدّم الخدمة») لخدمة أفراد العائلة والزوار في البحث عن المراقد، تصفح دليل البلوكات، واستعراض شجرة عائلة آل معرفي.</p>
+                <p>تنطبق سياسة الخصوصية هذه على تطبيق الهاتف المحمول <strong>«مراقد» (Maraqed)</strong> المقدّم كخدمة مجانية لخدمة أفراد العائلة والزوار في البحث عن المراقد، تصفح دليل البلوكات، واستعراض شجرة عائلة آل معرفي.</p>
             </div>
 
             <div class="section">
@@ -252,10 +252,10 @@
                 <p>إذا كانت لديك أي استفسارات حول سياسة الخصوصية أو رغبت في طلب حذف بياناتك، يسعدنا تواصلك معنا عبر البريد الإلكتروني الرسمي:</p>
                 <div class="contact-box">
                     <div>
-                        <strong>نادر معرفي — إدارة تطبيق مراقد</strong><br>
+                        <strong>إدارة تطبيق مراقد</strong><br>
                         <span style="font-size:13px;color:#4b6166;">الدعم الفني وطلبات الخصوصية وحذف البيانات</span>
                     </div>
-                    <a class="contact-link" href="mailto:nadermarafie.dev@gmail.com" dir="ltr">nadermarafie.dev@gmail.com</a>
+                    <a class="contact-link" href="mailto:ahmadmj@yahoo.com" dir="ltr">ahmadmj@yahoo.com</a>
                 </div>
             </div>
         </article>
@@ -269,7 +269,7 @@
 
             <div class="section">
                 <h2>1. Privacy Policy Overview</h2>
-                <p>This privacy policy applies to the <strong>Maraqed (مراقد)</strong> mobile application (referred to as "Application") created by <strong>Nader Marafie</strong> ("Service Provider") as a free service for family members and visitors to locate graves, browse cemetery block guides, and explore the Marafie Family Tree. This service is intended for use "AS IS".</p>
+                <p>This privacy policy applies to the <strong>Maraqed (مراقد)</strong> mobile application (referred to as "Application") provided as a free service for family members and visitors to locate graves, browse cemetery block guides, and explore the Marafie Family Tree. This service is intended for use "AS IS".</p>
             </div>
 
             <div class="section">
@@ -303,7 +303,7 @@
 
             <div class="section">
                 <h2>6. Opt-Out Rights &amp; Data Retention</h2>
-                <p>You can stop all collection of information easily by uninstalling the Application. User-provided data is retained while you use the Application and for a reasonable time thereafter. To request deletion of your personal data, please contact us at <strong>nadermarafie.dev@gmail.com</strong> and we will respond in a reasonable time.</p>
+                <p>You can stop all collection of information easily by uninstalling the Application. User-provided data is retained while you use the Application and for a reasonable time thereafter. To request deletion of your personal data, please contact us at <strong>ahmadmj@yahoo.com</strong> and we will respond in a reasonable time.</p>
             </div>
 
             <div class="section">
@@ -316,10 +316,10 @@
                 <p>If you have any questions regarding privacy while using the Application, or wish to request data deletion, please contact the Service Provider:</p>
                 <div class="contact-box">
                     <div>
-                        <strong>Nader Marafie — Maraqed App</strong><br>
+                        <strong>Maraqed App Administration</strong><br>
                         <span style="font-size:13px;color:#4b6166;">Privacy &amp; Data Deletion Inquiries</span>
                     </div>
-                    <a class="contact-link" href="mailto:nadermarafie.dev@gmail.com">nadermarafie.dev@gmail.com</a>
+                    <a class="contact-link" href="mailto:ahmadmj@yahoo.com">ahmadmj@yahoo.com</a>
                 </div>
             </div>
         </article>

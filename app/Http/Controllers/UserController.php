@@ -3,8 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Models\Notification;
 use Illuminate\Http\Request;
-
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 use App\Imports\ExcelImport;
@@ -503,34 +504,57 @@ public function registerApi(Request $request) {
     }
 
 
-     public function deleteUserApi(Request $request){
+    public function deleteUserApi(Request $request)
+    {
+        $id = $request->input('delet_user_id')
+            ?? $request->input('user_id')
+            ?? $request->input('id');
 
-
-
-    $id = $request->delet_user_id;
-
-        $user = User::findOrFail($id);
-
-        $img = $user->Photo;
-
-        // unlink($img );
-
-      //  return $user->photo;
-
-        $path = 'users/'.$user->Photo;
-        if ($user->Photo && file_exists(public_path($path))) {
-            unlink(public_path($path));
+        if (!$id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User ID is required',
+            ], 422);
         }
-        User::findOrFail($id)->delete();
 
-    return response()->json([
-                'success' => true,
-                'message' => 'user deleted successful',
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User not found',
+            ], 404);
+        }
 
+        // Remove profile photo safely if stored locally
+        if (!empty($user->Photo)) {
+            $path = public_path('users/' . basename($user->Photo));
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
 
-            ], 200);
+        // Revoke Sanctum API tokens & remove user-linked notifications/sessions
+        try {
+            $user->tokens()->delete();
+        } catch (\Throwable $e) {
+        }
 
-        // return redirect()->back()->with($notification);
+        try {
+            Notification::where('user_id', $user->id)->delete();
+        } catch (\Throwable $e) {
+        }
+
+        try {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        } catch (\Throwable $e) {
+        }
+
+        $user->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'user deleted successful',
+        ], 200);
     }// End Method
 
 
