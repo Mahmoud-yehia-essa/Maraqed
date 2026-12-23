@@ -7,6 +7,7 @@
     $portraitUrl = $pPhotos['portrait_url'] ?? '';
     $headstoneUrl = $pPhotos['headstone_url'] ?? '';
     $initialDeliveryMode = old('delivery_mode', !empty($prefillScheduleMode) ? 'scheduled' : 'immediate');
+    $initialGender = old('memorial_gender', ($prefillGender ?? 'male') === 'female' ? 'female' : 'male');
     $targetDateIso = $prefillTargetDate ?? '';
     $oldUsers = old('user_select', !empty($isMemorialPrefill) ? ['all'] : []);
 @endphp
@@ -148,6 +149,125 @@
         border-color: #fca5a5;
         color: #dc2626;
     }
+
+    /* Male / Female Prayer Wording Switch Bar */
+    .mq-gender-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 14px;
+        margin-bottom: 10px;
+        border-radius: 12px;
+        border: 1px solid #dce6e8;
+        background: linear-gradient(135deg, #f8fbfb 0%, #fffdf6 100%);
+    }
+
+    .mq-gender-switch-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        background: #ffffff;
+        padding: 5px 12px;
+        border-radius: 999px;
+        border: 1px solid #d7e2e5;
+        box-shadow: 0 2px 8px rgba(15, 41, 46, 0.05);
+    }
+
+    .mq-gender-side-btn {
+        border: none;
+        background: transparent;
+        padding: 2px 6px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #64748b;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 999px;
+        transition: all 0.18s ease;
+    }
+
+    .mq-gender-side-btn.is-active-male {
+        color: #0f292e;
+        background: #e6f4f1;
+        padding: 3px 10px;
+    }
+
+    .mq-gender-side-btn.is-active-female {
+        color: #9d174d;
+        background: #fce7f3;
+        padding: 3px 10px;
+    }
+
+    .mq-toggle-track {
+        position: relative;
+        display: inline-block;
+        width: 48px;
+        height: 26px;
+        margin: 0;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .mq-toggle-track input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+    .mq-toggle-slider {
+        position: absolute;
+        inset: 0;
+        background: #0f292e;
+        border-radius: 999px;
+        transition: background-color 0.22s ease;
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .mq-toggle-slider::before {
+        content: "";
+        position: absolute;
+        width: 20px;
+        height: 20px;
+        right: 3px;
+        top: 3px;
+        background: #ffe58f;
+        border-radius: 50%;
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.22s ease;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+    }
+
+    .mq-toggle-track input:checked + .mq-toggle-slider {
+        background: #9d174d;
+    }
+
+    .mq-toggle-track input:checked + .mq-toggle-slider::before {
+        transform: translateX(-22px);
+        background: #ffffff;
+    }
+
+    .mq-gender-status-pill {
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        transition: all 0.2s ease;
+    }
+
+    .mq-gender-status-pill.mode-male {
+        background: #eef6f6;
+        color: #0f292e;
+        border: 1px solid #bcd6d8;
+    }
+
+    .mq-gender-status-pill.mode-female {
+        background: #fdf2f8;
+        color: #9d174d;
+        border: 1px solid #f5c2d9;
+    }
 </style>
 
 <div class="mq-send-head">
@@ -172,6 +292,7 @@
             <input type="hidden" name="existing_photo_url" id="existingPhotoUrlInput" value="{{ $autoPhotoUrl }}">
             <input type="hidden" name="memorial_name" value="{{ $memorialName ?? '' }}">
             <input type="hidden" name="memorial_key" value="{{ $memorialNormKey ?? '' }}">
+            <input type="hidden" name="memorial_gender" id="mqMemorialGenderInput" value="{{ $initialGender }}">
             <input type="hidden" name="delivery_mode" id="mqDeliveryModeInput" value="{{ $initialDeliveryMode }}">
             <input type="hidden" name="scheduled_unix_ts" id="mqScheduledUnixInput" value="">
             <input type="hidden" name="tz_offset_minutes" id="mqTzOffsetInput" value="">
@@ -270,8 +391,41 @@
                 <div class="row mb-3">
                     <div class="col-sm-3">
                         <h6 class="mb-0 fw-bold">نص الإشعار / الدعاء</h6>
+                        <small class="text-muted d-block mt-1">يمكنك التبديل الفوري بين صيغة الذكر والأنثى</small>
                     </div>
                     <div class="col-sm-9 text-secondary">
+                        <div class="mq-gender-bar" id="mqGenderSwitchBar">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="fw-bold small" style="color:#0f292e;">
+                                    <i class="bx bx-transfer-alt text-warning fs-5 align-middle"></i>
+                                    صيغة الدعاء:
+                                </span>
+                                <div class="mq-gender-switch-wrap" role="group" aria-label="تبديل صيغة النص بين الذكر والأنثى">
+                                    <button type="button"
+                                            class="mq-gender-side-btn {{ $initialGender === 'male' ? 'is-active-male' : '' }}"
+                                            id="mqGenderBtnMale"
+                                            data-pick-gender="male">
+                                        <i class="bx bx-male-sign"></i> ذكر
+                                    </button>
+                                    <label class="mq-toggle-track" title="بدّل بين صيغة المذكر (ذكر) وصيغة المؤنث (أنثى)">
+                                        <input type="checkbox"
+                                               id="mqGenderSwitchInput"
+                                               {{ $initialGender === 'female' ? 'checked' : '' }}
+                                               aria-label="تبديل الصيغة بين ذكر وأنثى">
+                                        <span class="mq-toggle-slider"></span>
+                                    </label>
+                                    <button type="button"
+                                            class="mq-gender-side-btn {{ $initialGender === 'female' ? 'is-active-female' : '' }}"
+                                            id="mqGenderBtnFemale"
+                                            data-pick-gender="female">
+                                        <i class="bx bx-female-sign"></i> أنثى
+                                    </button>
+                                </div>
+                            </div>
+                            <span class="mq-gender-status-pill {{ $initialGender === 'female' ? 'mode-female' : 'mode-male' }}" id="mqGenderStatusPill">
+                                {{ $initialGender === 'female' ? 'الصيغة النشطة: للمؤنث (أنثى)' : 'الصيغة النشطة: للمذكر (ذكر)' }}
+                            </span>
+                        </div>
                         <textarea id="elm1" name="description">{{ old('description', $prefillDescription ?? '') }}</textarea>
                         @error('description') <span class="text-danger small">{{ $message }}</span> @enderror
                     </div>
@@ -480,6 +634,166 @@ $(document).ready(function () {
             $(this).val(['all']).trigger('change');
         }
     });
+
+    // ================= Male / Female Prayer Wording Switch =================
+    const genderSwitchInput = document.getElementById('mqGenderSwitchInput');
+    const genderHiddenInput = document.getElementById('mqMemorialGenderInput');
+    const genderBtnMale = document.getElementById('mqGenderBtnMale');
+    const genderBtnFemale = document.getElementById('mqGenderBtnFemale');
+    const genderStatusPill = document.getElementById('mqGenderStatusPill');
+    const prefillMaleHtml = @json($prefillDescriptionMale ?? '');
+    const prefillFemaleHtml = @json($prefillDescriptionFemale ?? '');
+    const isMemorialPrefillPage = Boolean(@json(!empty($isMemorialPrefill)));
+
+    function getDescriptionEditorHtml() {
+        const ed = (window.tinymce && typeof window.tinymce.get === 'function')
+            ? window.tinymce.get('elm1')
+            : null;
+        if (ed && !ed.isHidden()) {
+            return ed.getContent();
+        }
+        const ta = document.getElementById('elm1');
+        return ta ? ta.value : '';
+    }
+
+    function setDescriptionEditorHtml(html) {
+        const ta = document.getElementById('elm1');
+        if (ta) {
+            ta.value = html;
+        }
+        const ed = (window.tinymce && typeof window.tinymce.get === 'function')
+            ? window.tinymce.get('elm1')
+            : null;
+        if (ed) {
+            ed.setContent(html);
+            ed.save();
+        }
+    }
+
+    function convertMemorialWording(html, targetGender) {
+        if (!html) return html;
+        const SP = '(?:\\s|&nbsp;)+';
+
+        const femaleToMale = [
+            [new RegExp('فقيدة' + SP + 'العائلة', 'g'), 'فقيد العائلة'],
+            [/الفقيدة/g, 'الفقيد'],
+            [new RegExp('رحمها' + SP + 'الله', 'g'), 'رحمه الله'],
+            [new RegExp('وأسكنها' + SP + 'فسيح', 'g'), 'وأسكنه فسيح'],
+            [new RegExp('أسكنها' + SP + 'فسيح', 'g'), 'أسكنه فسيح'],
+            [new RegExp('الدعاء' + SP + 'لها', 'g'), 'الدعاء له'],
+            [new RegExp('على' + SP + 'روحها' + SP + 'الطاهرة', 'g'), 'على روحه الطاهرة'],
+            [new RegExp('لروحها' + SP + 'الطاهرة', 'g'), 'لروحه الطاهرة'],
+            [new RegExp('على' + SP + 'روحها', 'g'), 'على روحه'],
+            [new RegExp('اغفر' + SP + 'لها', 'g'), 'اغفر له'],
+            [/وارحمها/g, 'وارحمه'],
+            [/ارحمها/g, 'ارحمه'],
+            [/وعافها/g, 'وعافه'],
+            [/عافها/g, 'عافه'],
+            [new RegExp('واعف' + SP + 'عنها', 'g'), 'واعف عنه'],
+            [new RegExp('اعف' + SP + 'عنها', 'g'), 'اعف عنه'],
+            [new RegExp('وأكرم' + SP + 'نزلها', 'g'), 'وأكرم نزله'],
+            [new RegExp('أكرم' + SP + 'نزلها', 'g'), 'أكرم نزله'],
+            [new RegExp('ووسّع' + SP + 'مدخلها', 'g'), 'ووسّع مدخله'],
+            [new RegExp('ووسع' + SP + 'مدخلها', 'g'), 'ووسع مدخله'],
+            [new RegExp('وسّع' + SP + 'مدخلها', 'g'), 'وسّع مدخله'],
+            [new RegExp('وسع' + SP + 'مدخلها', 'g'), 'وسع مدخله'],
+            [new RegExp('واجعل' + SP + 'قبرها', 'g'), 'واجعل قبره'],
+            [new RegExp('اجعل' + SP + 'قبرها', 'g'), 'اجعل قبره'],
+            [new RegExp('توفّيت' + SP + 'المغفور' + SP + 'لها', 'g'), 'توفّي المغفور له'],
+            [new RegExp('المغفور' + SP + 'لها', 'g'), 'المغفور له'],
+            [new RegExp('انتقلت' + SP + 'إلى' + SP + 'رحمة' + SP + 'الله', 'g'), 'انتقل إلى رحمة الله']
+        ];
+
+        const maleToFemale = [
+            [new RegExp('فقيد' + SP + 'العائلة', 'g'), 'فقيدة العائلة'],
+            [/الفقيد(?!ة)/g, 'الفقيدة'],
+            [new RegExp('رحمه' + SP + 'الله', 'g'), 'رحمها الله'],
+            [new RegExp('وأسكنه' + SP + 'فسيح', 'g'), 'وأسكنها فسيح'],
+            [new RegExp('أسكنه' + SP + 'فسيح', 'g'), 'أسكنها فسيح'],
+            [new RegExp('الدعاء' + SP + 'له(?!ا)', 'g'), 'الدعاء لها'],
+            [new RegExp('على' + SP + 'روحه' + SP + 'الطاهرة', 'g'), 'على روحها الطاهرة'],
+            [new RegExp('لروحه' + SP + 'الطاهرة', 'g'), 'لروحها الطاهرة'],
+            [new RegExp('على' + SP + 'روحه(?!ا)', 'g'), 'على روحها'],
+            [new RegExp('اغفر' + SP + 'له(?!ا)', 'g'), 'اغفر لها'],
+            [/وارحمه(?!ا)/g, 'وارحمها'],
+            [/ارحمه(?!ا)/g, 'ارحمها'],
+            [/وعافه(?!ا)/g, 'وعافها'],
+            [/عافه(?!ا)/g, 'عافها'],
+            [new RegExp('واعف' + SP + 'عنه(?!ا)', 'g'), 'واعف عنها'],
+            [new RegExp('اعف' + SP + 'عنه(?!ا)', 'g'), 'اعف عنها'],
+            [new RegExp('وأكرم' + SP + 'نزله(?!ا)', 'g'), 'وأكرم نزلها'],
+            [new RegExp('أكرم' + SP + 'نزله(?!ا)', 'g'), 'أكرم نزلها'],
+            [new RegExp('ووسّع' + SP + 'مدخله(?!ا)', 'g'), 'ووسّع مدخلها'],
+            [new RegExp('ووسع' + SP + 'مدخله(?!ا)', 'g'), 'ووسع مدخلها'],
+            [new RegExp('وسّع' + SP + 'مدخله(?!ا)', 'g'), 'وسّع مدخلها'],
+            [new RegExp('وسع' + SP + 'مدخله(?!ا)', 'g'), 'وسع مدخلها'],
+            [new RegExp('واجعل' + SP + 'قبره(?!ا)', 'g'), 'واجعل قبرها'],
+            [new RegExp('اجعل' + SP + 'قبره(?!ا)', 'g'), 'اجعل قبرها'],
+            [new RegExp('توفّي' + SP + 'المغفور' + SP + 'له(?!ا)', 'g'), 'توفّيت المغفور لها'],
+            [new RegExp('المغفور' + SP + 'له(?!ا)', 'g'), 'المغفور لها'],
+            [new RegExp('انتقل' + SP + 'إلى' + SP + 'رحمة' + SP + 'الله', 'g'), 'انتقلت إلى رحمة الله']
+        ];
+
+        const rules = targetGender === 'female' ? maleToFemale : femaleToMale;
+        let out = html;
+        for (let i = 0; i < rules.length; i++) {
+            out = out.replace(rules[i][0], rules[i][1]);
+        }
+        return out;
+    }
+
+    function applyGenderSwitch(targetGender, updateText) {
+        const isFemale = (targetGender === 'female');
+        if (genderSwitchInput) genderSwitchInput.checked = isFemale;
+        if (genderHiddenInput) genderHiddenInput.value = isFemale ? 'female' : 'male';
+
+        if (genderBtnMale) genderBtnMale.classList.toggle('is-active-male', !isFemale);
+        if (genderBtnFemale) genderBtnFemale.classList.toggle('is-active-female', isFemale);
+
+        if (genderStatusPill) {
+            genderStatusPill.classList.toggle('mode-female', isFemale);
+            genderStatusPill.classList.toggle('mode-male', !isFemale);
+            genderStatusPill.textContent = updateText
+                ? (isFemale ? '✓ تم تحويل الصيغة إلى المؤنث (أنثى)' : '✓ تم تحويل الصيغة إلى المذكر (ذكر)')
+                : (isFemale ? 'الصيغة النشطة: للمؤنث (أنثى)' : 'الصيغة النشطة: للمذكر (ذكر)');
+        }
+
+        if (!updateText) return;
+
+        const currentHtml = getDescriptionEditorHtml();
+        const plainTrimmed = currentHtml.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+
+        if (plainTrimmed === '') {
+            if (isMemorialPrefillPage) {
+                const fallbackHtml = isFemale ? prefillFemaleHtml : prefillMaleHtml;
+                if (fallbackHtml) setDescriptionEditorHtml(fallbackHtml);
+            }
+            return;
+        }
+
+        const converted = convertMemorialWording(currentHtml, isFemale ? 'female' : 'male');
+        if (converted !== currentHtml) {
+            setDescriptionEditorHtml(converted);
+        }
+    }
+
+    if (genderSwitchInput) {
+        genderSwitchInput.addEventListener('change', function () {
+            applyGenderSwitch(this.checked ? 'female' : 'male', true);
+        });
+    }
+
+    if (genderBtnMale) {
+        genderBtnMale.addEventListener('click', function () {
+            applyGenderSwitch('male', true);
+        });
+    }
+
+    if (genderBtnFemale) {
+        genderBtnFemale.addEventListener('click', function () {
+            applyGenderSwitch('female', true);
+        });
+    }
 
     // Delivery Mode & Timezone-Accurate Scheduling
     const modeInput = document.getElementById('mqDeliveryModeInput');

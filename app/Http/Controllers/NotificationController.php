@@ -53,6 +53,11 @@ public function sendPush()
 
         $prefillTitle = trim((string) $request->query('title', ''));
         $prefillDescription = trim((string) $request->query('description', ''));
+        $prefillDescriptionMale = '';
+        $prefillDescriptionFemale = '';
+        $prefillGender = in_array($request->query('gender'), ['male', 'female'], true)
+            ? (string) $request->query('gender')
+            : 'male';
         $isMemorialPrefill = false;
         $prefillScheduleMode = $request->boolean('schedule_mode');
         $prefillTargetDate = trim((string) $request->query('target_date', ''));
@@ -79,6 +84,7 @@ public function sendPush()
             $gender = in_array($explicitGender, ['male', 'female'], true)
                 ? $explicitGender
                 : RemembranceTickerService::detectArabicGender($memorialName);
+            $prefillGender = $gender;
             $isFemale = ($gender === 'female');
 
             // Auto-resolve deceased photo from Family Tree / Tomb Portrait / Tomb Headstone
@@ -88,31 +94,31 @@ public function sendPush()
                 $prefillTitle = "ذكرى وفاة {$memorialName} — دعاء وترحّم";
             }
 
-            if ($prefillDescription === '') {
-                $safeName = e($memorialName);
-                $metaParts = [];
-                if ($memorialDate !== '') {
-                    $metaParts[] = 'تاريخ الوفاة: ' . e($memorialDate);
-                }
-                if ($memorialYears !== '') {
-                    $metaParts[] = e($memorialYears);
-                }
-                if ($memorialBlock !== '') {
-                    $metaParts[] = 'بلوك ' . e($memorialBlock);
-                }
-                $metaLine = !empty($metaParts) ? '<p>(' . implode(' • ', $metaParts) . ')</p>' : '';
+            $safeName = e($memorialName);
+            $metaParts = [];
+            if ($memorialDate !== '') {
+                $metaParts[] = 'تاريخ الوفاة: ' . e($memorialDate);
+            }
+            if ($memorialYears !== '') {
+                $metaParts[] = e($memorialYears);
+            }
+            if ($memorialBlock !== '') {
+                $metaParts[] = 'بلوك ' . e($memorialBlock);
+            }
+            $metaLine = !empty($metaParts) ? '<p>(' . implode(' • ', $metaParts) . ')</p>' : '';
 
-                if ($isFemale) {
-                    $prefillDescription = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
-                        . "<p>تمرّ علينا ذكرى وفاة فقيدة العائلة <strong>{$safeName}</strong> رحمها الله وأسكنها فسيح جناته.</p>"
-                        . $metaLine
-                        . '<p>نسألكم الدعاء لها وقراءة سورة الفاتحة على روحها الطاهرة. اللهم اغفر لها وارحمها وعافها واعف عنها وأكرم نزلها ووسّع مدخلها واجعل قبرها روضة من رياض الجنة.</p>';
-                } else {
-                    $prefillDescription = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
-                        . "<p>تمرّ علينا ذكرى وفاة فقيد العائلة <strong>{$safeName}</strong> رحمه الله وأسكنه فسيح جناته.</p>"
-                        . $metaLine
-                        . '<p>نسألكم الدعاء له وقراءة سورة الفاتحة على روحه الطاهرة. اللهم اغفر له وارحمه وعافه واعف عنه وأكرم نزله ووسّع مدخله واجعل قبره روضة من رياض الجنة.</p>';
-                }
+            $prefillDescriptionFemale = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
+                . "<p>تمرّ علينا ذكرى وفاة فقيدة العائلة <strong>{$safeName}</strong> رحمها الله وأسكنها فسيح جناته.</p>"
+                . $metaLine
+                . '<p>نسألكم الدعاء لها وقراءة سورة الفاتحة على روحها الطاهرة. اللهم اغفر لها وارحمها وعافها واعف عنها وأكرم نزلها ووسّع مدخلها واجعل قبرها روضة من رياض الجنة.</p>';
+
+            $prefillDescriptionMale = '<p><strong>إنا لله وإنا إليه راجعون</strong></p>'
+                . "<p>تمرّ علينا ذكرى وفاة فقيد العائلة <strong>{$safeName}</strong> رحمه الله وأسكنه فسيح جناته.</p>"
+                . $metaLine
+                . '<p>نسألكم الدعاء له وقراءة سورة الفاتحة على روحه الطاهرة. اللهم اغفر له وارحمه وعافه واعف عنه وأكرم نزله ووسّع مدخله واجعل قبره روضة من رياض الجنة.</p>';
+
+            if ($prefillDescription === '') {
+                $prefillDescription = $isFemale ? $prefillDescriptionFemale : $prefillDescriptionMale;
             }
         }
 
@@ -120,6 +126,9 @@ public function sendPush()
             'users',
             'prefillTitle',
             'prefillDescription',
+            'prefillDescriptionMale',
+            'prefillDescriptionFemale',
+            'prefillGender',
             'isMemorialPrefill',
             'memorialName',
             'memorialNormKey',
