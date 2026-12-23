@@ -31,6 +31,14 @@ Route::get('/', function () {
     return redirect()->route('dashboard');
 });
 
+// Public Privacy Policy & Terms routes (including legacy /maraqed_terms.pdf redirect so older app builds work seamlessly)
+Route::get('/privacy-policy', function () {
+    return view('frontend.privacy_policy');
+})->name('privacy.policy');
+Route::get('/privacy', fn () => redirect()->route('privacy.policy', [], 301));
+Route::get('/terms', fn () => redirect()->route('privacy.policy', [], 301));
+Route::get('/maraqed_terms.pdf', fn () => redirect()->route('privacy.policy', [], 301));
+
 // Public brand assets served directly from resources/brand (avoids public/ permission & CDN extension-cache issues)
 Route::get('/brand-media/{asset}', function (string $asset) {
     $map = [
