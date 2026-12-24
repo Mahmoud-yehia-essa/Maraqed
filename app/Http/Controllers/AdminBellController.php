@@ -450,14 +450,22 @@ class AdminBellController extends Controller
         $user = User::findOrFail($id);
         $wasActive = strtolower((string) ($user->status ?? '')) === 'active';
         $user->update(['status' => 'active']);
+        $user->refresh();
 
+        $pushResult = ['pushed' => false, 'has_token' => false];
         if (!$wasActive) {
-            UserController::notifyUserAccountActivated($user);
+            $pushResult = UserController::notifyUserAccountActivated($user);
         }
+
+        $name = $user->Name ?: ('#' . $user->id);
+        $message = $pushResult['pushed']
+            ? "تم تفعيل حساب العضو «{$name}» وإرسال إشعار Push له بنجاح"
+            : "تم تفعيل حساب العضو «{$name}» وحفظ إشعار التفعيل في التطبيق";
 
         return response()->json([
             'status' => true,
-            'message' => 'تم تفعيل حساب العضو «' . ($user->Name ?: ('#' . $user->id)) . '» وإرسال إشعار التفعيل بنجاح',
+            'message' => $message,
+            'push_sent' => $pushResult['pushed'],
             'bell' => self::buildBellPayload((int) Auth::id()),
         ], 200, [], JSON_UNESCAPED_UNICODE);
     }

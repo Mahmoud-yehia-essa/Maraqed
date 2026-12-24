@@ -337,13 +337,23 @@ class UserController extends Controller
         $user = User::findOrFail($id);
         $wasActive = strtolower((string) ($user->status ?? '')) === 'active';
         $user->update(['status' => 'active']);
+        $user->refresh();
 
+        $pushResult = ['pushed' => false, 'has_token' => false];
         if (!$wasActive) {
-            self::notifyUserAccountActivated($user);
+            $pushResult = self::notifyUserAccountActivated($user);
         }
 
+        $msg = $wasActive
+            ? 'الحساب مفعّل مسبقاً'
+            : ($pushResult['pushed']
+                ? 'تم تفعيل الحساب وإرسال إشعار Push للعضو بنجاح'
+                : ($pushResult['has_token']
+                    ? 'تم تفعيل الحساب وحفظ الإشعار داخل التطبيق (تعذّر إيصال إشعار Push للجهاز)'
+                    : 'تم تفعيل الحساب وحفظ الإشعار داخل التطبيق (لم يُسجَّل رمز إشعارات لجهاز العضو بعد)'));
+
         $notification = array(
-            'message' => 'تم تفعيل الحساب وإرسال إشعار للعضو بنجاح',
+            'message' => $msg,
             'alert-type' => 'success'
         );
         return redirect()->back()->with($notification);
@@ -357,6 +367,7 @@ class UserController extends Controller
      */
     public static function notifyUserAccountActivated(User $user): array
     {
+        $user->refresh();
         $displayName = trim((string) ($user->Name ?? ''));
         $title = 'تم تفعيل حسابك في تطبيق مراقد';
         $body = 'أهلاً بك ' . ($displayName !== '' ? $displayName : 'عضونا الكريم')
@@ -382,6 +393,9 @@ class UserController extends Controller
         // 2) Dispatch live FCM Push Notification if device token is registered
         $deviceToken = trim((string) ($user->token ?? ''));
         if ($deviceToken === '' || strtolower($deviceToken) === 'null' || strtolower($deviceToken) === 'non') {
+            Log::info('Activation push skipped: user has no registered device token yet', [
+                'user_id' => $user->id,
+            ]);
             return ['pushed' => false, 'has_token' => false];
         }
 
@@ -405,7 +419,13 @@ class UserController extends Controller
                 'active',
                 $badgeCount
             );
-            $pushed = is_array($response) && !isset($response['error']);
+            $pushed = is_array($response) && !empty($response['name']) && !isset($response['error']);
+            if (!$pushed) {
+                Log::warning('Activation FCM push returned non-success response', [
+                    'user_id' => $user->id,
+                    'response' => $response,
+                ]);
+            }
             return ['pushed' => $pushed, 'has_token' => true];
         } catch (\Throwable $e) {
             Log::warning('Failed to dispatch activation FCM push', [
@@ -979,24 +999,18 @@ class UserController extends Controller
 
      public function updateTokenApi(Request $request)
     {
-
-
-
-
-
         $user_id = $request->id;
-
         $user = User::findOrFail($user_id);
 
-
-        $user->token = $request->token;
-
-
-        $user->save();
-
-
-
-
+        $incomingToken = trim((string) ($request->token ?? ''));
+        if (
+            $incomingToken !== '' &&
+            strtolower($incomingToken) !== 'null' &&
+            strtolower($incomingToken) !== 'non'
+        ) {
+            $user->token = $incomingToken;
+            $user->save();
+        }
 
         $token = "Non";
 
@@ -1006,13 +1020,6 @@ class UserController extends Controller
             'user' => $user, // Return all user data
             'token' => $token
         ], 200);
-
-
-
-
-
-
-
     }
 
 
