@@ -527,6 +527,96 @@ class UserController extends Controller
         return response()->json($users);
     }
 
+    /**
+     * POST /api/login/email
+     * Authenticates a member using Email + Password, verifying bcrypt hash
+     * and checking admin activation status (`active` vs `inactive`).
+     */
+    public function loginByEmailApi(Request $request)
+    {
+        $normalizedEmail = $this->normalizeEmailValue($request->input('email'));
+        $password = trim((string) $request->input('password', ''));
+
+        if ($normalizedEmail === null || !filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL)) {
+            return response()->json([
+                'success' => false,
+                'code_key' => 'invalid_email',
+                'message' => 'الرجاء إدخال بريد إلكتروني صحيح.',
+            ], 422, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        if ($password === '') {
+            return response()->json([
+                'success' => false,
+                'code_key' => 'missing_password',
+                'message' => 'الرجاء إدخال كلمة المرور.',
+            ], 422, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $user = User::whereNotNull('email')
+            ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+            ->first();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'code_key' => 'user_not_found',
+                'message' => 'لا يوجد مستخدم مسجّل بهذا البريد الإلكتروني.',
+            ], 404, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $storedHash = trim((string) ($user->password ?? ''));
+        if ($storedHash === '') {
+            return response()->json([
+                'success' => false,
+                'code_key' => 'no_password_set',
+                'message' => 'لم يتم تعيين كلمة مرور لهذا الحساب بعد، يرجى تسجيل الدخول برقم الهاتف أو التواصل مع الإدارة.',
+            ], 401, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        if (!Hash::check($password, $storedHash)) {
+            return response()->json([
+                'success' => false,
+                'code_key' => 'invalid_credentials',
+                'message' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+            ], 401, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $userPayload = [
+            'id' => $user->id,
+            'Name' => $user->Name,
+            'Tel' => $user->Tel,
+            'email' => $user->email,
+            'Tel2' => $user->Tel2,
+            'Photo' => $user->Photo,
+            'role' => $user->role,
+            'status' => $user->status,
+            'created_at' => $user->created_at,
+            'updated_at' => $user->updated_at,
+        ];
+
+        if (strtolower((string) ($user->status ?? '')) === 'inactive') {
+            return response()->json([
+                'success' => false,
+                'code_key' => 'account_inactive',
+                'message' => 'الحساب مسجّل ولكن غير مفعّل بعد، يرجى التواصل مع الإدارة لتفعيل الحساب.',
+                'user' => $userPayload,
+            ], 403, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $sessionPhone = !empty(trim((string) ($user->Tel ?? '')))
+            ? trim((string) $user->Tel)
+            : $normalizedEmail;
+
+        return response()->json([
+            'success' => true,
+            'code_key' => 'email_login_success',
+            'message' => 'تم تسجيل الدخول بنجاح.',
+            'session_phone' => $sessionPhone,
+            'user' => $userPayload,
+        ], 200, [], JSON_UNESCAPED_UNICODE);
+    }
+
 
 
     public function getUsers(Request $request)
@@ -568,12 +658,15 @@ class UserController extends Controller
 
 
 
-public function registerApi(Request $request)
+    public function registerApi(Request $request)
 {
     $name = trim((string) $request->input('Name', ''));
     $normalizedTel = $this->normalizePhoneValue($request->input('Tel'));
     $normalizedEmail = $this->normalizeEmailValue($request->input('email'));
     $normalizedTel2 = $this->normalizePhoneValue($request->input('Tel2'));
+    $registrationMode = strtolower(trim((string) $request->input('registration_mode', '')));
+    $rawPassword = (string) $request->input('password', '');
+    $trimmedPassword = trim($rawPassword);
 
     if ($normalizedTel === '' || strlen(ltrim($normalizedTel, '+')) < 7) {
         return response()->json([
@@ -583,11 +676,35 @@ public function registerApi(Request $request)
         ], 422);
     }
 
+    if ($registrationMode === 'email' && $normalizedEmail === null) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'invalid_email',
+            'message' => 'الرجاء إدخال البريد الإلكتروني.',
+        ], 422);
+    }
+
     if ($normalizedEmail !== null && !filter_var($normalizedEmail, FILTER_VALIDATE_EMAIL)) {
         return response()->json([
             'success' => false,
             'error_code' => 'invalid_email',
             'message' => 'الرجاء إدخال بريد إلكتروني صحيح.',
+        ], 422);
+    }
+
+    if ($registrationMode === 'email' && $trimmedPassword === '') {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'missing_password',
+            'message' => 'الرجاء إدخال كلمة المرور.',
+        ], 422);
+    }
+
+    if ($trimmedPassword !== '' && mb_strlen($trimmedPassword, 'UTF-8') < 6) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'weak_password',
+            'message' => 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.',
         ], 422);
     }
 
@@ -628,6 +745,9 @@ public function registerApi(Request $request)
             'Photo' => $request->Photo,
             'status' => $request->filled('status') ? $request->status : 'inactive',
         ];
+        if ($trimmedPassword !== '') {
+            $userPayload['password'] = Hash::make($trimmedPassword);
+        }
         if ($request->filled('token')) {
             $userPayload['token'] = trim((string) $request->input('token'));
         }

@@ -35,6 +35,7 @@ Route::post('/get/block',[BlockController::class,'getBlockApi']);
 
 
 Route::post('/get/user/phone',[UserController::class,'getUserByPhoneApi']);
+Route::post('/login/email',[UserController::class,'loginByEmailApi']);
 
 Route::post('/auth/otp/request', [AuthOtpController::class, 'requestOtp']);
 Route::post('/auth/otp/verify', [AuthOtpController::class, 'verifyOtp']);
