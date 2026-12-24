@@ -123,8 +123,8 @@
                                     {{ optional($req->created_at)->format('Y-m-d H:i') }}
                                 </td>
                                 <td>
-                                    @if($req->status === 'pending')
-                                        <div class="d-flex flex-column gap-1">
+                                    <div class="d-flex flex-column gap-1">
+                                        @if($req->status === 'pending')
                                             <form action="{{ route('approve.family.tree.request', $req->id) }}" method="POST">
                                                 @csrf
                                                 <button type="submit" class="btn btn-success btn-sm w-100">
@@ -134,16 +134,30 @@
                                             <form action="{{ route('reject.family.tree.request', $req->id) }}" method="POST"
                                                   onsubmit="return confirm('هل تريد رفض هذا الطلب؟');">
                                                 @csrf
-                                                <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                                                <button type="submit" class="btn btn-outline-warning text-dark btn-sm w-100">
                                                     <i class="bx bx-x"></i> رفض
                                                 </button>
                                             </form>
-                                        </div>
-                                    @elseif($req->status === 'approved')
-                                        <span class="badge bg-success">معتمد</span>
-                                    @else
-                                        <span class="badge bg-danger">مرفوض</span>
-                                    @endif
+                                        @elseif($req->status === 'approved')
+                                            <span class="badge bg-success py-2">معتمد</span>
+                                        @else
+                                            <span class="badge bg-danger py-2">مرفوض</span>
+                                        @endif
+
+                                        <form action="{{ route('delete.family.tree.request', $req->id) }}"
+                                              method="POST"
+                                              class="mq-delete-req-form"
+                                              data-req-id="{{ $req->id }}"
+                                              data-req-status="{{ $req->status }}"
+                                              data-req-name="{{ $req->proposed_full_name ?: ($req->targetMember->full_name ?? $req->requester_name) }}">
+                                            @csrf
+                                            <button type="button"
+                                                    class="btn btn-outline-danger btn-sm w-100 mq-delete-req-btn"
+                                                    title="حذف الطلب نهائياً">
+                                                <i class="bx bx-trash"></i> حذف
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach
@@ -153,5 +167,51 @@
         @endif
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.mq-delete-req-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const form = btn.closest('.mq-delete-req-form');
+            if (!form) return;
+
+            const reqId = form.getAttribute('data-req-id') || '';
+            const reqName = form.getAttribute('data-req-name') || '';
+            const reqStatus = form.getAttribute('data-req-status') || '';
+
+            const approvedNote = reqStatus === 'approved'
+                ? '<div style="margin-top:8px;font-size:12.5px;color:#475569;">ملاحظة: حذف سجل الطلب لن يؤثر على بيانات الفرد المعتمدة مسبقاً في شجرة العائلة.</div>'
+                : '';
+
+            if (window.Swal && typeof window.Swal.fire === 'function') {
+                window.Swal.fire({
+                    title: 'تأكيد الحذف النهائي',
+                    html:
+                        '<div style="direction:rtl;font-size:14.5px;line-height:1.7;">' +
+                            '<div style="color:#b91c1c;font-weight:700;">تنبيه: سيتم حذف هذا الطلب نهائياً ولا يمكن التراجع عنه أو استرجاعه لاحقاً!</div>' +
+                            (reqName ? '<div style="margin-top:6px;color:#1e293b;">الطلب #' + reqId + ' — <strong>' + reqName.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</strong></div>' : '') +
+                            approvedNote +
+                        '</div>',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#dc3545',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'نعم، احذف نهائياً',
+                    cancelButtonText: 'إلغاء',
+                    focusCancel: true
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        form.submit();
+                    }
+                });
+            } else {
+                if (window.confirm('تنبيه: سيتم حذف الطلب #' + reqId + ' نهائياً ولا يمكن استرجاعه. هل أنت متأكد من المتابعة؟')) {
+                    form.submit();
+                }
+            }
+        });
+    });
+});
+</script>
 
 @endsection

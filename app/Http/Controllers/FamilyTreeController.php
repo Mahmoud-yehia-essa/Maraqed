@@ -886,6 +886,35 @@ class FamilyTreeController extends Controller
         ]);
     }
 
+    public function deleteFamilyTreeRequest($id)
+    {
+        self::ensureSchemaAndSeed();
+        $reqItem = FamilyTreeRequest::findOrFail($id);
+        $photoName = trim((string) ($reqItem->proposed_photo ?? ''));
+
+        $reqItem->delete();
+
+        // Safely remove the uploaded attachment only if no tree member or other request uses it
+        if ($photoName !== '') {
+            $usedByMember = FamilyTreeMember::where('photo', $photoName)
+                ->orWhere('gallery_images', 'like', '%' . $photoName . '%')
+                ->exists();
+            $usedByOtherReq = FamilyTreeRequest::where('proposed_photo', $photoName)->exists();
+
+            if (!$usedByMember && !$usedByOtherReq) {
+                $fullPath = public_path('family_tree_photos/' . $photoName);
+                if (is_file($fullPath)) {
+                    @unlink($fullPath);
+                }
+            }
+        }
+
+        return redirect()->back()->with([
+            'message' => 'تم حذف الطلب نهائياً بنجاح.',
+            'alert-type' => 'success',
+        ]);
+    }
+
     // =========================================================================
     // Idea #10: Smart Auto Tomb Matching & Excel (UTF-8 CSV) Export/Import
     // =========================================================================

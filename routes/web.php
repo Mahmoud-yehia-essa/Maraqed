@@ -316,6 +316,7 @@ Route::controller(FamilyTreeController::class)->middleware(['checkUserRole','aut
     Route::get('/family-tree/requests', 'requestsFamilyTree')->name('requests.family.tree');
     Route::post('/family-tree/requests/{id}/approve', 'approveFamilyTreeRequest')->name('approve.family.tree.request');
     Route::post('/family-tree/requests/{id}/reject', 'rejectFamilyTreeRequest')->name('reject.family.tree.request');
+    Route::post('/family-tree/requests/{id}/delete', 'deleteFamilyTreeRequest')->name('delete.family.tree.request');
     Route::get('/family-tree/tomb-matching', 'autoMatchTombsPage')->name('tomb.matching.family.tree');
     Route::post('/family-tree/tomb-matching/apply', 'applyAutoTombMatches')->name('apply.tomb.matching.family.tree');
 });

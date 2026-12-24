@@ -485,9 +485,9 @@ public function sendNotificationStore(Request $request)
 
     public function alldNotification()
     {
-        $notification = Notification::latest()->get();
+        $notification = Notification::with('user')->latest()->get();
 
-return view('admin.notification.all_notification',compact('notification'));
+        return view('admin.notification.all_notification', compact('notification'));
     }
 
 

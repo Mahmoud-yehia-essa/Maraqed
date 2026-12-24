@@ -35,8 +35,14 @@
                         <td>{{ $key+1 }}</td>
                         <td>{{ $item->title }}</td>
                         {{-- <td>{{ $item->des }}</td> --}}
-                        <td>{{ $item->user->Name }}</td>
-                        <td>{{ \Carbon\Carbon::parse($item->created_at)->diffForHumans() }}</td>
+                        <td>
+                            @if($item->user)
+                                {{ $item->user->Name }}
+                            @else
+                                <span class="text-muted">مستخدم محذوف (#{{ $item->user_id }})</span>
+                            @endif
+                        </td>
+                        <td>{{ $item->created_at ? \Carbon\Carbon::parse($item->created_at)->diffForHumans() : '—' }}</td>
                         <td>
                             @if ($item->user_view == 'no')
                                 <span class="badge bg-dark">لم تتم المشاهدة</span>
