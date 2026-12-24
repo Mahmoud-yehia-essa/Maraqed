@@ -17,6 +17,10 @@ class AuthOtpService
     public const OTP_TTL_MINUTES = 10;
     public const MAX_ATTEMPTS = 5;
     public const RESEND_COOLDOWN_SECONDS = 30;
+    public const REGISTER_RESEND_COOLDOWN_SECONDS = 45;
+    public const REGISTER_HOURLY_LIMIT_PER_PHONE = 6;
+    public const REGISTER_HOURLY_LIMIT_PER_IP = 15;
+    public const REGISTER_VERIFIED_TOKEN_TTL_MINUTES = 15;
 
     /**
      * Auto-ensure the otp_verifications table exists so deployment never crashes
@@ -80,14 +84,21 @@ class AuthOtpService
         if ($normalized === '') {
             return null;
         }
+        $digitsOnly = ltrim($normalized, '+');
+        if ($digitsOnly === '') {
+            return null;
+        }
 
-        return User::whereRaw("
-            CASE
-                WHEN LEFT(REPLACE(REPLACE(REPLACE(Tel, ' ', ''), '-', ''), '\t', ''), 1) = '+'
-                THEN REPLACE(REPLACE(REPLACE(Tel, ' ', ''), '-', ''), '\t', '')
-                ELSE CONCAT('+', REPLACE(REPLACE(REPLACE(Tel, ' ', ''), '-', ''), '\t', ''))
-            END = ?
-        ", [$normalized])->first();
+        $cleanSql = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(Tel), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')";
+        $digitsSql = "CASE
+            WHEN SUBSTR($cleanSql, 1, 1) = '+' THEN SUBSTR($cleanSql, 2)
+            WHEN SUBSTR($cleanSql, 1, 2) = '00' THEN SUBSTR($cleanSql, 3)
+            ELSE $cleanSql
+        END";
+
+        return User::whereNotNull('Tel')
+            ->whereRaw("$digitsSql = ?", [$digitsOnly])
+            ->first();
     }
 
     public static function findUserByEmail(string $rawEmail): ?User
@@ -455,6 +466,352 @@ class AuthOtpService
                 'updated_at' => $user->updated_at,
             ],
         ];
+    }
+
+    /**
+     * Step 1 of phone-based registration:
+     * Validates phone (+ optional email), rejects duplicates BEFORE sending any OTP,
+     * enforces cooldown & hourly rate limits, and sends a 6-digit verification code.
+     */
+    public function requestRegisterPhoneOtp(?string $rawPhone, ?string $rawEmail = null, ?string $ip = null): array
+    {
+        self::ensureSchema();
+
+        $phone = self::normalizePhone($rawPhone);
+        if ($phone === '' || strlen(ltrim($phone, '+')) < 7) {
+            return [
+                'success' => false,
+                'http_status' => 422,
+                'code_key' => 'invalid_phone',
+                'message' => 'يرجى إدخال رقم هاتف صحيح.',
+            ];
+        }
+
+        $email = self::normalizeEmail($rawEmail);
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return [
+                'success' => false,
+                'http_status' => 422,
+                'code_key' => 'invalid_email',
+                'message' => 'الرجاء إدخال بريد إلكتروني صحيح.',
+            ];
+        }
+
+        $phoneDuplicate = self::findUserByPhone($phone) !== null;
+        $emailDuplicate = ($email !== '' && self::findUserByEmail($email) !== null);
+
+        if ($phoneDuplicate && $emailDuplicate) {
+            return [
+                'success' => false,
+                'http_status' => 409,
+                'code_key' => 'duplicate_both',
+                'message' => 'البريد الإلكتروني ورقم الهاتف مسجّلان مسبقاً في التطبيق. يرجى تسجيل الدخول أو استخدام بيانات مختلفة.',
+            ];
+        }
+
+        if ($emailDuplicate) {
+            return [
+                'success' => false,
+                'http_status' => 409,
+                'code_key' => 'duplicate_email',
+                'message' => 'البريد الإلكتروني مسجّل مسبقاً لحساب آخر، يرجى استخدام بريد إلكتروني مختلف.',
+            ];
+        }
+
+        if ($phoneDuplicate) {
+            return [
+                'success' => false,
+                'http_status' => 409,
+                'code_key' => 'duplicate_phone',
+                'message' => 'رقم الهاتف مسجّل مسبقاً في التطبيق، يرجى تسجيل الدخول به أو استخدام رقم هاتف آخر.',
+            ];
+        }
+
+        // Resend cooldown per phone number
+        $recent = DB::table('otp_verifications')
+            ->where('user_id', 0)
+            ->where('channel', 'register_phone')
+            ->where('destination', $phone)
+            ->whereNull('verified_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($recent && !empty($recent->created_at)) {
+            $elapsed = Carbon::parse($recent->created_at)->diffInSeconds(Carbon::now(), false);
+            if ($elapsed >= 0 && $elapsed < self::REGISTER_RESEND_COOLDOWN_SECONDS) {
+                $wait = self::REGISTER_RESEND_COOLDOWN_SECONDS - (int) $elapsed;
+                return [
+                    'success' => false,
+                    'http_status' => 429,
+                    'code_key' => 'cooldown',
+                    'retry_after' => $wait,
+                    'message' => "تم إرسال رمز التحقق مؤخراً، يرجى الانتظار {$wait} ثانية قبل إعادة المحاولة.",
+                ];
+            }
+        }
+
+        // Hourly rate limits to protect gateway from spam/abuse
+        $oneHourAgo = Carbon::now()->subHour();
+        $phoneCountLastHour = DB::table('otp_verifications')
+            ->where('user_id', 0)
+            ->where('channel', 'register_phone')
+            ->where('destination', $phone)
+            ->where('created_at', '>=', $oneHourAgo)
+            ->count();
+
+        if ($phoneCountLastHour >= self::REGISTER_HOURLY_LIMIT_PER_PHONE) {
+            return [
+                'success' => false,
+                'http_status' => 429,
+                'code_key' => 'rate_limited',
+                'message' => 'تم تجاوز الحد المسموح لطلبات التحقق مؤقتاً، يرجى المحاولة بعد قليل.',
+            ];
+        }
+
+        $safeIp = $ip ? substr(trim($ip), 0, 64) : null;
+        if ($safeIp !== null && $safeIp !== '') {
+            $ipCountLastHour = DB::table('otp_verifications')
+                ->where('user_id', 0)
+                ->where('channel', 'register_phone')
+                ->where('ip_address', $safeIp)
+                ->where('created_at', '>=', $oneHourAgo)
+                ->count();
+
+            if ($ipCountLastHour >= self::REGISTER_HOURLY_LIMIT_PER_IP) {
+                return [
+                    'success' => false,
+                    'http_status' => 429,
+                    'code_key' => 'rate_limited',
+                    'message' => 'تم تجاوز الحد المسموح لطلبات التحقق مؤقتاً، يرجى المحاولة بعد قليل.',
+                ];
+            }
+        }
+
+        // Optional App Store Review static test phone support via .env
+        $reviewOtp = $this->resolveRegisterReviewOtp($phone);
+        $otpCode = $reviewOtp ?? (string) random_int(100000, 999999);
+        $isReviewBypass = ($reviewOtp !== null);
+
+        // Invalidate previous unverified registration OTPs for this phone
+        DB::table('otp_verifications')
+            ->where('user_id', 0)
+            ->where('channel', 'register_phone')
+            ->where('destination', $phone)
+            ->whereNull('verified_at')
+            ->delete();
+
+        $insertedId = DB::table('otp_verifications')->insertGetId([
+            'user_id' => 0,
+            'channel' => 'register_phone',
+            'destination' => $phone,
+            'code_hash' => Hash::make($otpCode),
+            'attempts' => 0,
+            'expires_at' => Carbon::now()->addMinutes(self::OTP_TTL_MINUTES),
+            'verified_at' => null,
+            'ip_address' => $safeIp,
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
+        ]);
+
+        $sent = $isReviewBypass ? true : $this->sendPhoneGatewayOtp($phone, $otpCode);
+        if (!$sent) {
+            // Remove failed record so cooldown does not block an immediate retry
+            DB::table('otp_verifications')->where('id', $insertedId)->delete();
+            return [
+                'success' => false,
+                'http_status' => 503,
+                'code_key' => 'delivery_failed',
+                'message' => 'تعذّر إرسال رمز التحقق حالياً، يرجى التأكد من صحة رقم الهاتف والمحاولة مرة أخرى.',
+            ];
+        }
+
+        return [
+            'success' => true,
+            'http_status' => 200,
+            'code_key' => 'otp_sent',
+            'message' => 'سوف يصلك كود التحقق الآن لتأكيد رقم هاتفك، يرجى إدخاله لإتمام إنشاء الحساب.',
+            'expires_in' => self::OTP_TTL_MINUTES * 60,
+            'retry_after' => self::REGISTER_RESEND_COOLDOWN_SECONDS,
+        ];
+    }
+
+    /**
+     * Step 2 of phone-based registration:
+     * Verifies the 6-digit code and returns a single-use cryptographic verification_token
+     * valid for 15 minutes and bound strictly to the verified phone number.
+     */
+    public function verifyRegisterPhoneOtp(?string $rawPhone, string $rawCode): array
+    {
+        self::ensureSchema();
+
+        $phone = self::normalizePhone($rawPhone);
+        if ($phone === '' || strlen(ltrim($phone, '+')) < 7) {
+            return [
+                'success' => false,
+                'http_status' => 422,
+                'code_key' => 'invalid_phone',
+                'message' => 'يرجى إدخال رقم هاتف صحيح.',
+            ];
+        }
+
+        $code = preg_replace('/[^0-9]/', '', strtr(trim($rawCode), [
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        ])) ?? '';
+
+        if (!preg_match('/^\d{6}$/', $code)) {
+            return [
+                'success' => false,
+                'http_status' => 422,
+                'code_key' => 'invalid_code_format',
+                'message' => 'يرجى إدخال رمز التحقق المكوّن من 6 أرقام.',
+            ];
+        }
+
+        $record = DB::table('otp_verifications')
+            ->where('user_id', 0)
+            ->where('channel', 'register_phone')
+            ->where('destination', $phone)
+            ->whereNull('verified_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (!$record) {
+            return [
+                'success' => false,
+                'http_status' => 400,
+                'code_key' => 'otp_not_found',
+                'message' => 'لا يوجد رمز تحقق فعّال لهذا الرقم، يرجى طلب كود جديد.',
+            ];
+        }
+
+        if (Carbon::now()->greaterThan(Carbon::parse($record->expires_at))) {
+            return [
+                'success' => false,
+                'http_status' => 400,
+                'code_key' => 'otp_expired',
+                'message' => 'انتهت صلاحية رمز التحقق، يرجى طلب كود جديد.',
+            ];
+        }
+
+        if ((int) $record->attempts >= self::MAX_ATTEMPTS) {
+            return [
+                'success' => false,
+                'http_status' => 429,
+                'code_key' => 'too_many_attempts',
+                'message' => 'تم تجاوز الحد المسموح للمحاولات، يرجى طلب كود تحقق جديد.',
+            ];
+        }
+
+        if (!Hash::check($code, (string) $record->code_hash)) {
+            DB::table('otp_verifications')
+                ->where('id', $record->id)
+                ->increment('attempts');
+
+            $remaining = max(0, self::MAX_ATTEMPTS - ((int) $record->attempts + 1));
+            return [
+                'success' => false,
+                'http_status' => 400,
+                'code_key' => 'otp_invalid',
+                'message' => $remaining > 0
+                    ? "رمز التحقق غير صحيح، يرجى التأكد وإعادة المحاولة (متبقي {$remaining} محاولات)."
+                    : 'رمز التحقق غير صحيح، يرجى طلب كود جديد.',
+            ];
+        }
+
+        DB::table('otp_verifications')
+            ->where('id', $record->id)
+            ->update([
+                'verified_at' => Carbon::now(),
+                'updated_at' => Carbon::now(),
+            ]);
+
+        // Issue a single-use cryptographic proof token bound to this exact phone number
+        $verificationToken = bin2hex(random_bytes(32));
+        DB::table('otp_verifications')
+            ->where('user_id', 0)
+            ->where('channel', 'register_verified')
+            ->where('destination', $phone)
+            ->whereNull('verified_at')
+            ->delete();
+
+        DB::table('otp_verifications')->insert([
+            'user_id' => 0,
+            'channel' => 'register_verified',
+            'destination' => $phone,
+            'code_hash' => hash('sha256', $verificationToken),
+            'attempts' => 0,
+            'expires_at' => Carbon::now()->addMinutes(self::REGISTER_VERIFIED_TOKEN_TTL_MINUTES),
+            'verified_at' => null,
+            'ip_address' => null,
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
+        ]);
+
+        return [
+            'success' => true,
+            'http_status' => 200,
+            'code_key' => 'phone_verified',
+            'message' => 'تم تأكيد رقم الهاتف بنجاح.',
+            'verification_token' => $verificationToken,
+        ];
+    }
+
+    /**
+     * Atomically verifies and consumes a single-use registration phone verification token.
+     */
+    public static function consumeRegisterVerificationToken(string $rawPhone, string $rawToken): bool
+    {
+        self::ensureSchema();
+
+        $phone = self::normalizePhone($rawPhone);
+        $token = trim($rawToken);
+        if ($phone === '' || $token === '') {
+            return false;
+        }
+
+        $tokenHash = hash('sha256', $token);
+        $record = DB::table('otp_verifications')
+            ->where('user_id', 0)
+            ->where('channel', 'register_verified')
+            ->where('destination', $phone)
+            ->where('code_hash', $tokenHash)
+            ->whereNull('verified_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (!$record) {
+            return false;
+        }
+
+        if (Carbon::now()->greaterThan(Carbon::parse($record->expires_at))) {
+            return false;
+        }
+
+        $affected = DB::table('otp_verifications')
+            ->where('id', $record->id)
+            ->whereNull('verified_at')
+            ->update([
+                'verified_at' => Carbon::now(),
+                'updated_at' => Carbon::now(),
+            ]);
+
+        return $affected === 1;
+    }
+
+    private function resolveRegisterReviewOtp(string $normalizedPhone): ?string
+    {
+        $reviewOtp = trim((string) env('APPLE_REVIEW_OTP', ''));
+        if (!preg_match('/^\d{6}$/', $reviewOtp)) {
+            return null;
+        }
+        $reviewRegPhone = self::normalizePhone((string) env('APPLE_REVIEW_REGISTER_PHONE', ''));
+        if ($reviewRegPhone !== '' && $normalizedPhone === $reviewRegPhone) {
+            return $reviewOtp;
+        }
+        return null;
     }
 
     private function resolveConfiguredReviewOtp(User $user, string $destination): ?string

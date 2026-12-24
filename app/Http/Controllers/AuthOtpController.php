@@ -57,4 +57,43 @@ class AuthOtpController extends Controller
             'user' => $result['user'] ?? null,
         ], $result['http_status'], [], JSON_UNESCAPED_UNICODE);
     }
+
+    /**
+     * POST /api/auth/register/otp/request
+     * Body: { phone: "+965...", email?: "..." }
+     */
+    public function requestRegisterOtp(Request $request)
+    {
+        $phone = $request->input('phone');
+        $email = $request->input('email');
+
+        $result = $this->otpService->requestRegisterPhoneOtp($phone, $email, $request->ip());
+
+        return response()->json([
+            'success' => $result['success'],
+            'code_key' => $result['code_key'],
+            'message' => $result['message'],
+            'expires_in' => $result['expires_in'] ?? null,
+            'retry_after' => $result['retry_after'] ?? null,
+        ], $result['http_status'], [], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * POST /api/auth/register/otp/verify
+     * Body: { phone: "+965...", code: "123456" }
+     */
+    public function verifyRegisterOtp(Request $request)
+    {
+        $phone = $request->input('phone');
+        $code = (string) $request->input('code', '');
+
+        $result = $this->otpService->verifyRegisterPhoneOtp($phone, $code);
+
+        return response()->json([
+            'success' => $result['success'],
+            'code_key' => $result['code_key'],
+            'message' => $result['message'],
+            'verification_token' => $result['verification_token'] ?? null,
+        ], $result['http_status'], [], JSON_UNESCAPED_UNICODE);
+    }
 }

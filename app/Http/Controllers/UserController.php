@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Models\Notification;
+use App\Services\AuthOtpService;
 use App\Services\FirebaseNotificationService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -753,6 +754,18 @@ class UserController extends Controller
             'error_code' => 'duplicate_phone',
             'message' => 'رقم الهاتف مسجّل مسبقاً في التطبيق، يرجى تسجيل الدخول به أو استخدام رقم هاتف آخر.',
         ], 409);
+    }
+
+    // For phone-mode self-registration, require a valid server-verified phone OTP token
+    if ($registrationMode === 'phone') {
+        $verificationToken = trim((string) $request->input('phone_verification_token', ''));
+        if (!AuthOtpService::consumeRegisterVerificationToken($normalizedTel, $verificationToken)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'phone_not_verified',
+                'message' => 'يرجى تأكيد رقم الهاتف بكود التحقق قبل إتمام إنشاء الحساب.',
+            ], 422);
+        }
     }
 
     // Create user safely (also catch unique constraint race conditions)
