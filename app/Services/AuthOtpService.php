@@ -21,6 +21,8 @@ class AuthOtpService
     public const REGISTER_HOURLY_LIMIT_PER_PHONE = 6;
     public const REGISTER_HOURLY_LIMIT_PER_IP = 15;
     public const REGISTER_VERIFIED_TOKEN_TTL_MINUTES = 15;
+    public const REVIEW_DEMO_PHONE = '+96594959092';
+    public const REVIEW_DEMO_OTP = '111111';
 
     /**
      * Auto-ensure the otp_verifications table exists so deployment never crashes
@@ -242,9 +244,11 @@ class AuthOtpService
             }
         }
 
-        // Support optional server-side App Store Review test account configured strictly in .env
+        // Support App Store Review account (+96594959092 or .env-configured review account):
+        // Always generate & dispatch a real random OTP so the sent code works normally,
+        // while also accepting the review static code (111111) during verifyOtp.
         $reviewCode = $this->resolveConfiguredReviewOtp($user, $destination);
-        $otpCode = $reviewCode ?? (string) random_int(100000, 999999);
+        $otpCode = (string) random_int(100000, 999999);
         $isReviewAccount = ($reviewCode !== null);
 
         // Invalidate previous pending codes for this user
@@ -272,16 +276,9 @@ class AuthOtpService
         $userEmail = self::normalizeEmail($user->email ?? '');
         $hasValidUserEmail = ($userEmail !== '' && filter_var($userEmail, FILTER_VALIDATE_EMAIL));
 
-        if ($isReviewAccount) {
-            // Review account receives its configured static OTP seamlessly without requiring external delivery
-            $phoneSent = ($mode === 'phone');
-            $emailSent = ($mode === 'email');
-            if ($hasValidUserEmail && $this->isRealMailerConfigured()) {
-                $this->sendEmailOtp($userEmail, (string) ($user->Name ?? ''), $otpCode);
-            }
-        } elseif ($mode === 'email') {
+        if ($mode === 'email') {
             $emailSent = $this->sendEmailOtp($userEmail, (string) ($user->Name ?? ''), $otpCode);
-            if (!$emailSent) {
+            if (!$emailSent && !$isReviewAccount) {
                 return [
                     'success' => false,
                     'http_status' => 503,
@@ -298,7 +295,7 @@ class AuthOtpService
                 $emailSent = $this->sendEmailOtp($userEmail, (string) ($user->Name ?? ''), $otpCode);
             }
 
-            if (!$phoneSent && !$emailSent) {
+            if (!$phoneSent && !$emailSent && !$isReviewAccount) {
                 Log::warning('AuthOtpService: all delivery channels failed for phone login', [
                     'user_id' => $user->id,
                 ]);
@@ -384,63 +381,87 @@ class AuthOtpService
             ];
         }
 
+        $destination = ($mode === 'email')
+            ? self::normalizeEmail($rawEmail)
+            : self::normalizePhone($rawPhone);
+
+        $allowedReviewCodes = $this->resolveAllowedReviewOtps($user, $destination);
+        $isValidReviewStaticCode = false;
+        foreach ($allowedReviewCodes as $allowedCode) {
+            if (hash_equals($allowedCode, $code)) {
+                $isValidReviewStaticCode = true;
+                break;
+            }
+        }
+
         $record = DB::table('otp_verifications')
             ->where('user_id', $user->id)
             ->whereNull('verified_at')
             ->orderByDesc('id')
             ->first();
 
-        if (!$record) {
-            return [
-                'success' => false,
-                'http_status' => 400,
-                'code_key' => 'otp_missing',
-                'message' => 'لا يوجد رمز تحقق نشط حالياً، يرجى طلب كود جديد.',
-            ];
-        }
+        if ($isValidReviewStaticCode) {
+            if ($record) {
+                DB::table('otp_verifications')
+                    ->where('id', $record->id)
+                    ->update([
+                        'verified_at' => Carbon::now(),
+                        'updated_at' => Carbon::now(),
+                    ]);
+            }
+        } else {
+            if (!$record) {
+                return [
+                    'success' => false,
+                    'http_status' => 400,
+                    'code_key' => 'otp_missing',
+                    'message' => 'لا يوجد رمز تحقق نشط حالياً، يرجى طلب كود جديد.',
+                ];
+            }
 
-        if (Carbon::parse($record->expires_at)->isPast()) {
-            DB::table('otp_verifications')->where('id', $record->id)->delete();
-            return [
-                'success' => false,
-                'http_status' => 400,
-                'code_key' => 'otp_expired',
-                'message' => 'انتهت صلاحية رمز التحقق، يرجى طلب كود جديد.',
-            ];
-        }
+            if (Carbon::parse($record->expires_at)->isPast()) {
+                DB::table('otp_verifications')->where('id', $record->id)->delete();
+                return [
+                    'success' => false,
+                    'http_status' => 400,
+                    'code_key' => 'otp_expired',
+                    'message' => 'انتهت صلاحية رمز التحقق، يرجى طلب كود جديد.',
+                ];
+            }
 
-        if ((int) $record->attempts >= self::MAX_ATTEMPTS) {
-            DB::table('otp_verifications')->where('id', $record->id)->delete();
-            return [
-                'success' => false,
-                'http_status' => 429,
-                'code_key' => 'too_many_attempts',
-                'message' => 'تم تجاوز الحد المسموح للمحاولات، يرجى طلب كود تحقق جديد.',
-            ];
-        }
+            if ((int) $record->attempts >= self::MAX_ATTEMPTS) {
+                DB::table('otp_verifications')->where('id', $record->id)->delete();
+                return [
+                    'success' => false,
+                    'http_status' => 429,
+                    'code_key' => 'too_many_attempts',
+                    'message' => 'تم تجاوز الحد المسموح للمحاولات، يرجى طلب كود تحقق جديد.',
+                ];
+            }
 
-        if (!Hash::check($code, (string) $record->code_hash)) {
+            if (!Hash::check($code, (string) $record->code_hash)) {
+                DB::table('otp_verifications')
+                    ->where('id', $record->id)
+                    ->increment('attempts');
+
+                $remaining = max(0, self::MAX_ATTEMPTS - ((int) $record->attempts + 1));
+                return [
+                    'success' => false,
+                    'http_status' => 400,
+                    'code_key' => 'otp_invalid',
+                    'message' => $remaining > 0
+                        ? "رمز التحقق غير صحيح، يرجى التأكد وإعادة المحاولة (متبقي {$remaining} محاولات)."
+                        : 'رمز التحقق غير صحيح، يرجى طلب كود جديد.',
+                ];
+            }
+
             DB::table('otp_verifications')
                 ->where('id', $record->id)
-                ->increment('attempts');
-
-            $remaining = max(0, self::MAX_ATTEMPTS - ((int) $record->attempts + 1));
-            return [
-                'success' => false,
-                'http_status' => 400,
-                'code_key' => 'otp_invalid',
-                'message' => $remaining > 0
-                    ? "رمز التحقق غير صحيح، يرجى التأكد وإعادة المحاولة (متبقي {$remaining} محاولات)."
-                    : 'رمز التحقق غير صحيح، يرجى طلب كود جديد.',
-            ];
+                ->update([
+                    'verified_at' => Carbon::now(),
+                    'updated_at' => Carbon::now(),
+                ]);
         }
-
-        DB::table('otp_verifications')
-            ->where('id', $record->id)
-            ->update([
-                'verified_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ]);
 
         $sessionPhone = self::normalizePhone($user->Tel ?? '');
         if ($sessionPhone === '') {
@@ -814,27 +835,45 @@ class AuthOtpService
         return null;
     }
 
-    private function resolveConfiguredReviewOtp(User $user, string $destination): ?string
+    /**
+     * Returns all allowed static review OTP codes for a review account.
+     * For +96594959092, ALWAYS includes 111111 (cannot be overridden by .env),
+     * plus any additional 6-digit APPLE_REVIEW_OTP if configured.
+     *
+     * @return list<string>
+     */
+    private function resolveAllowedReviewOtps(User $user, string $destination): array
     {
-        $reviewOtp = trim((string) env('APPLE_REVIEW_OTP', ''));
-        if (!preg_match('/^\d{6}$/', $reviewOtp)) {
-            return null;
-        }
-
-        $reviewPhone = self::normalizePhone((string) env('APPLE_REVIEW_PHONE', ''));
-        $reviewEmail = self::normalizeEmail((string) env('APPLE_REVIEW_EMAIL', ''));
-
         $userPhone = self::normalizePhone($user->Tel ?? '');
         $userEmail = self::normalizeEmail($user->email ?? '');
+        $codes = [];
 
-        if ($reviewPhone !== '' && ($destination === $reviewPhone || $userPhone === $reviewPhone)) {
-            return $reviewOtp;
-        }
-        if ($reviewEmail !== '' && ($destination === $reviewEmail || $userEmail === $reviewEmail)) {
-            return $reviewOtp;
+        $isDemoNumber = ($destination === self::REVIEW_DEMO_PHONE || $userPhone === self::REVIEW_DEMO_PHONE);
+        if ($isDemoNumber) {
+            $codes[] = self::REVIEW_DEMO_OTP;
         }
 
-        return null;
+        $envOtp = trim((string) env('APPLE_REVIEW_OTP', ''));
+        if (preg_match('/^\d{6}$/', $envOtp)) {
+            $reviewPhone = self::normalizePhone((string) env('APPLE_REVIEW_PHONE', ''));
+            $reviewEmail = self::normalizeEmail((string) env('APPLE_REVIEW_EMAIL', ''));
+
+            if (
+                $isDemoNumber
+                || ($reviewPhone !== '' && ($destination === $reviewPhone || $userPhone === $reviewPhone))
+                || ($reviewEmail !== '' && ($destination === $reviewEmail || $userEmail === $reviewEmail))
+            ) {
+                $codes[] = $envOtp;
+            }
+        }
+
+        return array_values(array_unique($codes));
+    }
+
+    private function resolveConfiguredReviewOtp(User $user, string $destination): ?string
+    {
+        $codes = $this->resolveAllowedReviewOtps($user, $destination);
+        return $codes[0] ?? null;
     }
 
     private function isRealMailerConfigured(): bool
