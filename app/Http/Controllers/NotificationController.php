@@ -483,11 +483,150 @@ public function sendNotificationStore(Request $request)
 
 
 
-    public function alldNotification()
+    public function alldNotification(Request $request)
     {
-        $notification = Notification::with('user')->latest()->get();
+        $statsRow = Notification::selectRaw("
+            COUNT(*) as total_all,
+            SUM(CASE WHEN user_view = 'yes' THEN 1 ELSE 0 END) as viewed_count,
+            SUM(CASE WHEN user_view = 'no' THEN 1 ELSE 0 END) as unviewed_count,
+            SUM(CASE WHEN user_view NOT IN ('yes', 'no') OR user_view IS NULL THEN 1 ELSE 0 END) as deleted_view_count
+        ")->first();
 
-        return view('admin.notification.all_notification', compact('notification'));
+        $stats = [
+            'total_all' => (int) ($statsRow->total_all ?? 0),
+            'viewed_count' => (int) ($statsRow->viewed_count ?? 0),
+            'unviewed_count' => (int) ($statsRow->unviewed_count ?? 0),
+            'deleted_view_count' => (int) ($statsRow->deleted_view_count ?? 0),
+        ];
+
+        if ($request->boolean('ajax') || $request->ajax() || $request->wantsJson()) {
+            $perPage = (int) $request->query('per_page', 25);
+            if (!in_array($perPage, [15, 25, 50, 100], true)) {
+                $perPage = 25;
+            }
+
+            $search = trim((string) $request->query('q', ''));
+            $statusFilter = trim((string) $request->query('status', 'all'));
+
+            $query = $this->buildFilteredNotificationsQuery($search, $statusFilter)
+                ->with(['user:id,Name,Tel'])
+                ->orderByDesc('id');
+
+            $paginator = $query->paginate($perPage);
+
+            $items = [];
+            foreach ($paginator->items() as $row) {
+                $plainDes = trim(preg_replace('/\s+/u', ' ', strip_tags(html_entity_decode((string) ($row->des ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'))) ?? '');
+                $excerpt = mb_strlen($plainDes) > 95 ? (mb_substr($plainDes, 0, 95) . '...') : $plainDes;
+
+                $items[] = [
+                    'id' => (int) $row->id,
+                    'title' => (string) ($row->title ?? ''),
+                    'des_html' => (string) ($row->des ?? ''),
+                    'des_excerpt' => $excerpt,
+                    'user_id' => $row->user_id ? (int) $row->user_id : null,
+                    'recipient_name' => $row->user ? (string) $row->user->Name : null,
+                    'recipient_phone' => ($row->user && !empty($row->user->Tel)) ? (string) $row->user->Tel : null,
+                    'user_view' => (string) ($row->user_view ?? ''),
+                    'time_human' => $row->created_at ? Carbon::parse($row->created_at)->diffForHumans() : '—',
+                    'time_exact' => $row->created_at ? Carbon::parse($row->created_at)->format('Y-m-d H:i') : '',
+                ];
+            }
+
+            return response()->json([
+                'status' => true,
+                'items' => $items,
+                'pagination' => [
+                    'current_page' => $paginator->currentPage(),
+                    'last_page' => max(1, $paginator->lastPage()),
+                    'per_page' => $paginator->perPage(),
+                    'total' => $paginator->total(),
+                    'from' => $paginator->firstItem() ?? 0,
+                    'to' => $paginator->lastItem() ?? 0,
+                    'has_more' => $paginator->hasMorePages(),
+                ],
+                'stats' => $stats,
+            ], 200, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        return view('admin.notification.all_notification', compact('stats'));
+    }
+
+    /**
+     * Bulk or single AJAX deletion of notifications (selected IDs or all matching filter).
+     */
+    public function bulkDeleteNotifications(Request $request)
+    {
+        $mode = (string) $request->input('mode', 'selected');
+        $deletedCount = 0;
+
+        if ($mode === 'all') {
+            $deletedCount = Notification::query()->count();
+            Notification::query()->delete();
+        } elseif ($mode === 'filtered') {
+            $search = trim((string) $request->input('q', ''));
+            $statusFilter = trim((string) $request->input('status', 'all'));
+            $q = $this->buildFilteredNotificationsQuery($search, $statusFilter);
+            $deletedCount = (clone $q)->count();
+            $q->delete();
+        } else {
+            $ids = array_values(array_unique(array_filter(
+                array_map('intval', (array) $request->input('ids', [])),
+                fn (int $id) => $id > 0
+            )));
+
+            if (empty($ids)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'يرجى تحديد إشعار واحد على الأقل للحذف.',
+                ], 422, [], JSON_UNESCAPED_UNICODE);
+            }
+
+            // Chunk deletion safely even if hundreds of IDs are selected
+            foreach (array_chunk($ids, 500) as $chunk) {
+                $deletedCount += Notification::whereIn('id', $chunk)->delete();
+            }
+        }
+
+        return response()->json([
+            'status' => true,
+            'deleted_count' => $deletedCount,
+            'message' => "تم حذف ({$deletedCount}) إشعار بنجاح.",
+        ], 200, [], JSON_UNESCAPED_UNICODE);
+    }
+
+    private function buildFilteredNotificationsQuery(string $search, string $statusFilter)
+    {
+        $query = Notification::query();
+
+        if ($statusFilter === 'yes') {
+            $query->where('user_view', 'yes');
+        } elseif ($statusFilter === 'no') {
+            $query->where('user_view', 'no');
+        } elseif ($statusFilter === 'deleted') {
+            $query->where(function ($q) {
+                $q->whereNotIn('user_view', ['yes', 'no'])
+                  ->orWhereNull('user_view');
+            });
+        }
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($q) use ($search, $like) {
+                if (ctype_digit($search)) {
+                    $q->orWhere('id', (int) $search)
+                      ->orWhere('user_id', (int) $search);
+                }
+                $q->orWhere('title', 'like', $like)
+                  ->orWhere('des', 'like', $like)
+                  ->orWhereHas('user', function ($uq) use ($like) {
+                      $uq->where('Name', 'like', $like)
+                         ->orWhere('Tel', 'like', $like);
+                  });
+            });
+        }
+
+        return $query;
     }
 
 

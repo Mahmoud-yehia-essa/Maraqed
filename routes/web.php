@@ -142,6 +142,7 @@ Route::controller(NotificationController::class)->middleware(['checkUserRole','a
                 // Route::get('/notification/delete/all', 'deleteAllNotificationCpanel')->name('delete.all.notification.new');
 
     Route::get('/delete/all/notifcations', 'deleteAllNotifications')->name('delete.notification.all');
+    Route::post('/notifications/bulk-delete', 'bulkDeleteNotifications')->name('notifications.bulk.delete');
 
 
 
