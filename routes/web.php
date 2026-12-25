@@ -195,6 +195,11 @@ Route::controller(TombController::class)->middleware(['checkUserRole','auth'])->
 
     Route::get('/tomb/delete/{id}', 'deleteTomb')->name('delete.tomb');
 
+    Route::post('/tombs/{id}/quick-update', 'quickUpdateTombAjax')->name('tombs.quick.update');
+    Route::post('/tombs/{id}/quick-photo', 'updateTombPhotoAjax')->name('tombs.quick.photo');
+    Route::post('/tombs/{id}/delete-photo', 'deleteTombPhotoAjax')->name('tombs.delete.photo');
+    Route::post('/tombs/bulk-delete', 'bulkDeleteTombsAjax')->name('tombs.bulk.delete');
+
 
 
 
@@ -226,6 +231,11 @@ Route::controller(BlockController::class)->middleware(['checkUserRole','auth'])-
 
     Route::get('/block/delete/{id}', 'deleteBlock')->name('delete.block');
 
+    Route::post('/blocks/{id}/quick-update', 'quickUpdateBlockAjax')->name('blocks.quick.update');
+    Route::post('/blocks/{id}/quick-photo', 'updateBlockPhotoAjax')->name('blocks.quick.photo');
+    Route::post('/blocks/{id}/delete-photo', 'deleteBlockPhotoAjax')->name('blocks.delete.photo');
+    Route::post('/blocks/bulk-delete', 'bulkDeleteBlocksAjax')->name('blocks.bulk.delete');
+
 
 
 
@@ -253,6 +263,10 @@ Route::controller(UserController::class)->middleware(['checkUserRole','auth'])->
 
     Route::get('/user/delete/{id}', 'deleteUser')->name('delete.user');
 
+    Route::post('/users/{id}/quick-update', 'quickUpdateUserAjax')->name('users.quick.update');
+    Route::post('/users/{id}/quick-photo', 'updateUserPhotoAjax')->name('users.quick.photo');
+    Route::post('/users/{id}/delete-photo', 'deleteUserPhotoAjax')->name('users.delete.photo');
+    Route::post('/users/bulk-delete', 'bulkDeleteUsersAjax')->name('users.bulk.delete');
 
     Route::get('/read-excel', 'readExcel')->name('read.excel');
 
@@ -290,6 +304,11 @@ Route::controller(NewsController::class)->middleware(['checkUserRole','auth'])->
 
 
     Route::get('/news/delete/{id}', 'deleteNews')->name('delete.news');
+
+    Route::post('/news/{id}/quick-update', 'quickUpdateNewsAjax')->name('news.quick.update');
+    Route::post('/news/{id}/quick-photo', 'updateNewsPhotoAjax')->name('news.quick.photo');
+    Route::post('/news/{id}/delete-photo', 'deleteNewsPhotoAjax')->name('news.delete.photo');
+    Route::post('/news/bulk-delete', 'bulkDeleteNewsAjax')->name('news.bulk.delete');
 
 
 

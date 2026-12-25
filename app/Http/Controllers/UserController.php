@@ -23,8 +23,331 @@ class UserController extends Controller
     //
     public function allUsers(Request $request)
     {
-        $statusFilter = $request->query('filter', 'all');
-        $query = User::latest();
+        $statusFilter = trim((string) $request->query('filter', 'all'));
+        if (!in_array($statusFilter, ['all', 'inactive', 'active', 'admins', 'has_token'], true)) {
+            $statusFilter = 'all';
+        }
+
+        $userCounts = $this->computeUsersKpiCounts();
+
+        if ($request->boolean('ajax') || $request->ajax() || $request->wantsJson()) {
+            $perPage = (int) $request->query('per_page', 25);
+            if (!in_array($perPage, [15, 25, 50, 100], true)) {
+                $perPage = 25;
+            }
+
+            $search = trim((string) $request->query('q', ''));
+            $query = $this->buildFilteredUsersQuery($search, $statusFilter)
+                ->orderByDesc('id');
+
+            $paginator = $query->paginate($perPage);
+            $currentAuthId = (int) auth()->id();
+
+            $items = [];
+            foreach ($paginator->items() as $u) {
+                $items[] = $this->serializeAdminUserRow($u, $currentAuthId);
+            }
+
+            return response()->json([
+                'status' => true,
+                'items' => $items,
+                'pagination' => [
+                    'current_page' => $paginator->currentPage(),
+                    'last_page' => max(1, $paginator->lastPage()),
+                    'per_page' => $paginator->perPage(),
+                    'total' => $paginator->total(),
+                    'from' => $paginator->firstItem() ?? 0,
+                    'to' => $paginator->lastItem() ?? 0,
+                    'has_more' => $paginator->hasMorePages(),
+                ],
+                'counts' => $userCounts,
+            ], 200, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        return view('admin.users.all_users', compact('statusFilter', 'userCounts'));
+    }
+
+    /**
+     * Inline AJAX update for role, phone (Tel), or account status (active/inactive) directly from /all/users.
+     */
+    public function quickUpdateUserAjax(Request $request, $id)
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'المستخدم غير موجود.',
+            ], 404, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $currentAuthId = (int) auth()->id();
+        $field = trim((string) $request->input('field', ''));
+
+        if ($field === 'role') {
+            $newRole = $request->input('role') === 'admin' ? 'admin' : 'user';
+            if ((int) $user->id === $currentAuthId && $newRole !== 'admin') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'لا يمكنك إلغاء صلاحية المدير عن حسابك الشخصي الحالي.',
+                ], 422, [], JSON_UNESCAPED_UNICODE);
+            }
+
+            $user->role = $newRole;
+            $user->save();
+
+            return response()->json([
+                'status' => true,
+                'message' => 'تم تحديث صلاحية «' . $user->Name . '» إلى ' . ($newRole === 'admin' ? 'مدير' : 'مستخدم') . '.',
+                'item' => $this->serializeAdminUserRow($user, $currentAuthId),
+                'counts' => $this->computeUsersKpiCounts(),
+            ], 200, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        if ($field === 'phone') {
+            $rawTel = trim((string) $request->input('Tel', ''));
+            $normalizedTel = $this->normalizePhoneValue($rawTel);
+            $digitsOnly = ltrim($normalizedTel, '+');
+
+            if ($normalizedTel === '' || strlen($digitsOnly) < 7) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'يرجى إدخال رقم هاتف صحيح (7 أرقام على الأقل).',
+                ], 422, [], JSON_UNESCAPED_UNICODE);
+            }
+
+            if ($this->phoneAlreadyExists($normalizedTel, (int) $user->id)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'رقم الهاتف مسجّل مسبقاً لمستخدم آخر.',
+                ], 409, [], JSON_UNESCAPED_UNICODE);
+            }
+
+            $user->Tel = $normalizedTel;
+            $user->save();
+
+            return response()->json([
+                'status' => true,
+                'message' => 'تم تحديث رقم هاتف «' . $user->Name . '» بنجاح.',
+                'item' => $this->serializeAdminUserRow($user, $currentAuthId),
+                'counts' => $this->computeUsersKpiCounts(),
+            ], 200, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        if ($field === 'status') {
+            $newStatus = $request->input('status') === 'active' ? 'active' : 'inactive';
+            if ((int) $user->id === $currentAuthId && $newStatus !== 'active') {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'لا يمكنك تعطيل حسابك الشخصي الحالي.',
+                ], 422, [], JSON_UNESCAPED_UNICODE);
+            }
+
+            $wasActive = strtolower((string) ($user->status ?? '')) === 'active';
+            $user->status = $newStatus;
+            $user->save();
+            $user->refresh();
+
+            $msg = $newStatus === 'active' ? 'تم تفعيل حساب «' . $user->Name . '».' : 'تم إيقاف تفعيل حساب «' . $user->Name . '».';
+            if ($newStatus === 'active' && !$wasActive) {
+                $pushRes = self::notifyUserAccountActivated($user);
+                if (!empty($pushRes['pushed'])) {
+                    $msg = 'تم تفعيل حساب «' . $user->Name . '» وإرسال إشعار التفعيل لجهازه.';
+                }
+            }
+
+            return response()->json([
+                'status' => true,
+                'message' => $msg,
+                'item' => $this->serializeAdminUserRow($user, $currentAuthId),
+                'counts' => $this->computeUsersKpiCounts(),
+            ], 200, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        return response()->json([
+            'status' => false,
+            'message' => 'طلب تحديث غير صالح.',
+        ], 422, [], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Inline AJAX user photo upload directly from /all/users table.
+     */
+    public function updateUserPhotoAjax(Request $request, $id)
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'المستخدم غير موجود.',
+            ], 404, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $request->validate([
+            'photo' => 'required|image|mimes:jpeg,png,jpg,webp,gif|max:6144',
+        ], [
+            'photo.required' => 'يرجى اختيار ملف صورة.',
+            'photo.image' => 'الملف المختار يجب أن يكون صورة صالحة.',
+            'photo.mimes' => 'الصيغ المدعومة: JPG, PNG, WEBP, GIF.',
+            'photo.max' => 'حجم الصورة يجب ألا يتجاوز 6 ميجابايت.',
+        ]);
+
+        $dir = public_path('users');
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        $oldPhoto = trim((string) ($user->Photo ?? ''));
+        $file = $request->file('photo');
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $filename = date('YmdHi') . '_' . uniqid() . '.' . $ext;
+        $file->move($dir, $filename);
+
+        if ($oldPhoto !== '' && strtolower($oldPhoto) !== 'non') {
+            $oldPath = public_path('users/' . basename($oldPhoto));
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
+        }
+
+        $user->Photo = $filename;
+        $user->save();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'تم تحديث صورة «' . $user->Name . '» بنجاح.',
+            'item' => $this->serializeAdminUserRow($user, (int) auth()->id()),
+        ], 200, [], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Inline AJAX user photo removal directly from /all/users table.
+     */
+    public function deleteUserPhotoAjax($id)
+    {
+        $user = User::find($id);
+        if (!$user) {
+            return response()->json([
+                'status' => false,
+                'message' => 'المستخدم غير موجود.',
+            ], 404, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $oldPhoto = trim((string) ($user->Photo ?? ''));
+        if ($oldPhoto !== '' && strtolower($oldPhoto) !== 'non') {
+            $oldPath = public_path('users/' . basename($oldPhoto));
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
+        }
+
+        $user->Photo = '';
+        $user->save();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'تم حذف الصورة الشخصية لـ «' . $user->Name . '».',
+            'item' => $this->serializeAdminUserRow($user, (int) auth()->id()),
+        ], 200, [], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Bulk or single AJAX user deletion (protects the currently logged-in admin account).
+     */
+    public function bulkDeleteUsersAjax(Request $request)
+    {
+        $currentAuthId = (int) auth()->id();
+        $mode = (string) $request->input('mode', 'selected');
+
+        if ($mode === 'filtered') {
+            $search = trim((string) $request->input('q', ''));
+            $statusFilter = trim((string) $request->input('filter', 'all'));
+            $usersToDelete = $this->buildFilteredUsersQuery($search, $statusFilter)
+                ->where('id', '!=', $currentAuthId)
+                ->get(['id', 'Photo']);
+        } else {
+            $ids = array_values(array_unique(array_filter(
+                array_map('intval', (array) $request->input('ids', [])),
+                fn (int $id) => $id > 0 && $id !== $currentAuthId
+            )));
+
+            if (empty($ids)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'يرجى تحديد مستخدم واحد على الأقل للحذف (لا يمكن حذف حسابك الحالي).',
+                ], 422, [], JSON_UNESCAPED_UNICODE);
+            }
+
+            $usersToDelete = User::whereIn('id', $ids)->get(['id', 'Photo']);
+        }
+
+        if ($usersToDelete->isEmpty()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'لا توجد حسابات قابلة للحذف في التحديد الحالي.',
+            ], 422, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        $deleteIds = [];
+        foreach ($usersToDelete as $u) {
+            $deleteIds[] = (int) $u->id;
+            $photo = trim((string) ($u->Photo ?? ''));
+            if ($photo !== '' && strtolower($photo) !== 'non') {
+                $fullPath = public_path('users/' . basename($photo));
+                if (is_file($fullPath)) {
+                    @unlink($fullPath);
+                }
+            }
+        }
+
+        $deletedCount = 0;
+        foreach (array_chunk($deleteIds, 300) as $chunk) {
+            try {
+                PersonalAccessToken::where('tokenable_type', User::class)
+                    ->whereIn('tokenable_id', $chunk)
+                    ->delete();
+            } catch (\Throwable $e) {
+            }
+            try {
+                Notification::whereIn('user_id', $chunk)->delete();
+            } catch (\Throwable $e) {
+            }
+            try {
+                DB::table('sessions')->whereIn('user_id', $chunk)->delete();
+            } catch (\Throwable $e) {
+            }
+            $deletedCount += User::whereIn('id', $chunk)->delete();
+        }
+
+        return response()->json([
+            'status' => true,
+            'deleted_count' => $deletedCount,
+            'message' => "تم حذف ({$deletedCount}) مستخدم نهائياً بنجاح.",
+            'counts' => $this->computeUsersKpiCounts(),
+        ], 200, [], JSON_UNESCAPED_UNICODE);
+    }
+
+    private function computeUsersKpiCounts(): array
+    {
+        $row = User::selectRaw("
+            COUNT(*) as total_all,
+            SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_count,
+            SUM(CASE WHEN (role IS NULL OR role != 'admin') AND (status = 'inactive' OR status IS NULL OR status = '') THEN 1 ELSE 0 END) as inactive_count,
+            SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) as admins_count,
+            SUM(CASE WHEN token IS NOT NULL AND TRIM(token) != '' AND LOWER(TRIM(token)) NOT IN ('non', 'null') THEN 1 ELSE 0 END) as token_count
+        ")->first();
+
+        return [
+            'all' => (int) ($row->total_all ?? 0),
+            'active' => (int) ($row->active_count ?? 0),
+            'inactive' => (int) ($row->inactive_count ?? 0),
+            'admins' => (int) ($row->admins_count ?? 0),
+            'has_token' => (int) ($row->token_count ?? 0),
+        ];
+    }
+
+    private function buildFilteredUsersQuery(string $search, string $statusFilter)
+    {
+        $query = User::query();
 
         if ($statusFilter === 'inactive') {
             $query->where(function ($q) {
@@ -34,21 +357,95 @@ class UserController extends Controller
             });
         } elseif ($statusFilter === 'active') {
             $query->where('status', 'active');
+        } elseif ($statusFilter === 'admins') {
+            $query->where('role', 'admin');
+        } elseif ($statusFilter === 'has_token') {
+            $query->whereNotNull('token')
+                ->whereRaw("TRIM(token) != '' AND LOWER(TRIM(token)) NOT IN ('non', 'null')");
         }
 
-        $users = $query->get();
+        if ($search !== '') {
+            $westernSearch = strtr($search, [
+                '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+                '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+                '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+                '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            ]);
 
-        $userCounts = [
-            'all' => User::count(),
-            'inactive' => User::where(function ($q) {
-                $q->whereNull('role')->orWhere('role', '!=', 'admin');
-            })->where(function ($q) {
-                $q->where('status', 'inactive')->orWhereNull('status')->orWhere('status', '');
-            })->count(),
-            'active' => User::where('status', 'active')->count(),
+            $normArabicSql = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(Name, '')), 'أ', 'ا'), 'إ', 'ا'), 'آ', 'ا'), 'ة', 'ه'), 'ى', 'ي')";
+            $normTerm = str_replace(['أ', 'إ', 'آ', 'ة', 'ى'], ['ا', 'ا', 'ا', 'ه', 'ي'], mb_strtolower($westernSearch, 'UTF-8'));
+            $words = array_values(array_filter(preg_split('/\s+/u', trim($normTerm)) ?: [], fn ($w) => $w !== ''));
+
+            $digitsOnly = preg_replace('/\D+/', '', $westernSearch) ?? '';
+            $digitsSql = $this->phoneDigitsSqlExpression();
+            $likeRaw = '%' . $westernSearch . '%';
+
+            $query->where(function ($q) use ($westernSearch, $words, $normArabicSql, $digitsOnly, $digitsSql, $likeRaw) {
+                if (ctype_digit($westernSearch)) {
+                    $q->orWhere('id', (int) $westernSearch);
+                }
+
+                // Multi-token normalized Arabic name search (e.g. "احمد معرفي" matches "أحمد محمد جواد حسين معرفي")
+                if (!empty($words)) {
+                    $q->orWhere(function ($nq) use ($words, $normArabicSql) {
+                        foreach ($words as $w) {
+                            $nq->whereRaw("$normArabicSql LIKE ?", ['%' . $w . '%']);
+                        }
+                    });
+                }
+
+                $q->orWhere('email', 'like', $likeRaw)
+                  ->orWhere('Tel', 'like', $likeRaw)
+                  ->orWhere('Tel2', 'like', $likeRaw);
+
+                if (strlen($digitsOnly) >= 3) {
+                    $q->orWhereRaw("$digitsSql LIKE ?", ['%' . $digitsOnly . '%'])
+                      ->orWhereRaw("REPLACE(REPLACE(COALESCE(Tel2, ''), ' ', ''), '-', '') LIKE ?", ['%' . $digitsOnly . '%']);
+                }
+            });
+        }
+
+        return $query;
+    }
+
+    private function serializeAdminUserRow(User $u, int $currentAuthId): array
+    {
+        $photoFile = trim((string) ($u->Photo ?? ''));
+        $hasPhoto = false;
+        $photoUrl = '';
+
+        if ($photoFile !== '' && !in_array(strtolower($photoFile), ['non', 'null'], true)) {
+            if (preg_match('#^https?://#i', $photoFile)) {
+                $hasPhoto = true;
+                $photoUrl = $photoFile;
+            } else {
+                $cleanName = basename($photoFile);
+                if ($cleanName !== '' && is_file(public_path('users/' . $cleanName))) {
+                    $hasPhoto = true;
+                    $photoUrl = url('users/' . rawurlencode($cleanName));
+                }
+            }
+        }
+
+        $tokenVal = trim((string) ($u->token ?? ''));
+        $hasPushToken = $tokenVal !== '' && !in_array(strtolower($tokenVal), ['non', 'null'], true);
+        $isActive = strtolower((string) ($u->status ?? '')) === 'active';
+
+        return [
+            'id' => (int) $u->id,
+            'is_self' => ((int) $u->id === $currentAuthId),
+            'name' => (string) ($u->Name ?? ''),
+            'role' => ($u->role === 'admin') ? 'admin' : 'user',
+            'email' => (string) ($u->email ?? ''),
+            'tel' => (string) ($u->Tel ?? ''),
+            'tel2' => (string) ($u->Tel2 ?? ''),
+            'status' => $isActive ? 'active' : 'inactive',
+            'has_push_token' => $hasPushToken,
+            'has_photo' => $hasPhoto,
+            'photo_url' => $photoUrl,
+            'edit_url' => route('edit.user', $u->id),
+            'created_at' => $u->created_at ? Carbon::parse($u->created_at)->format('Y-m-d') : '',
         ];
-
-        return view('admin.users.all_users', compact('users', 'statusFilter', 'userCounts'));
     }
 
     public function addUser()
