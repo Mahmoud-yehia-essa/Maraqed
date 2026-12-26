@@ -929,11 +929,22 @@ class FamilyTreeController extends Controller
         $preTokenizedTombs = [];
         foreach ($tombs as $t) {
             $tokens = self::tokenizeArabicNameForMatch((string) $t->Name);
-            if (count($tokens) >= 2) {
+            $parsed = self::extractCoreAndTail($tokens);
+            if (!empty($parsed['core'])) {
+                $dYear = self::extractYear((string) $t->DeathDate);
+                $bYear = self::extractYear((string) ($t->birthDateFull ?? ''));
+                if (!$bYear && $dYear && is_numeric(trim((string) ($t->BirtDate ?? '')))) {
+                    $age = (int) trim((string) $t->BirtDate);
+                    if ($age > 0 && $age < 130) {
+                        $bYear = $dYear - $age;
+                    }
+                }
                 $preTokenizedTombs[] = [
                     'tomb' => $t,
-                    'core' => self::stripFamilySurnameTail($tokens),
-                    'death_year' => self::extractYear((string) $t->DeathDate),
+                    'core' => $parsed['core'],
+                    'has_tail' => $parsed['has_tail'],
+                    'birth_year' => $bYear,
+                    'death_year' => $dYear,
                 ];
             }
         }
@@ -946,45 +957,77 @@ class FamilyTreeController extends Controller
                 $alreadyLinkedCount++;
             }
             $mTokens = self::tokenizeArabicNameForMatch($member->full_name);
-            if (count($mTokens) < 2) {
+            $mParsed = self::extractCoreAndTail($mTokens);
+            $mCore = $mParsed['core'];
+            if (empty($mCore)) {
                 continue;
             }
-            $mCore = self::stripFamilySurnameTail($mTokens);
             $mYear = $member->death_year ?: self::extractYear($member->death_date);
+            $mBirthYear = $member->birth_year ?: self::extractYear($member->birth_date);
 
             $bestTomb = null;
             $bestScore = 0;
 
             foreach ($preTokenizedTombs as $cand) {
                 $tCore = $cand['core'];
-                $minReq = (count($mCore) >= 3 && count($tCore) >= 3) ? 3 : 2;
-                $ok = true;
-                for ($i = 0; $i < $minReq; $i++) {
-                    if (!isset($mCore[$i], $tCore[$i]) || $mCore[$i] !== $tCore[$i]) {
-                        $ok = false;
-                        break;
-                    }
-                }
-                if (!$ok) {
+                if ($mCore[0] !== $tCore[0]) {
                     continue;
-                }
-                if (count($mCore) >= 4 && count($tCore) >= 4 && $mCore[3] !== $tCore[3]) {
-                    continue;
-                }
-
-                $score = ($minReq === 3) ? 75 : 58;
-                if (count($mCore) >= 4 && count($tCore) >= 4 && $mCore[3] === $tCore[3]) {
-                    $score += 12;
                 }
 
                 $tYear = $cand['death_year'];
+                $tBirthYear = $cand['birth_year'];
+                $score = 0;
+
+                if (count($mCore) >= 3 && count($tCore) >= 3) {
+                    if ($mCore[0] !== $tCore[0] || $mCore[1] !== $tCore[1] || $mCore[2] !== $tCore[2]) {
+                        continue;
+                    }
+                    if (count($mCore) >= 4 && count($tCore) >= 4 && $mCore[3] !== $tCore[3]) {
+                        continue;
+                    }
+                    $score = 75 + ((count($mCore) >= 4 && count($tCore) >= 4 && $mCore[3] === $tCore[3]) ? 12 : 0);
+                } elseif (count($mCore) === count($tCore) && $mParsed['has_tail'] && $cand['has_tail']) {
+                    if ($mCore !== $tCore) {
+                        continue;
+                    }
+                    if (count($mCore) === 2) {
+                        $score = 68;
+                    } elseif (count($mCore) === 1) {
+                        if ((!$mYear || !$tYear) && (!$mBirthYear || !$tBirthYear)) {
+                            continue;
+                        }
+                        $score = 62;
+                    } else {
+                        continue;
+                    }
+                } elseif (count($mCore) >= 2 && count($tCore) >= 2 && $mCore[0] === $tCore[0] && $mCore[1] === $tCore[1] && $mParsed['has_tail'] && $cand['has_tail']) {
+                    if ($mYear && $tYear && abs($mYear - $tYear) <= 1) {
+                        $score = 60;
+                    } else {
+                        continue;
+                    }
+                } else {
+                    continue;
+                }
+
                 if ($mYear && $tYear) {
                     $diff = abs($mYear - $tYear);
                     if ($diff === 0) {
-                        $score += 13;
-                    } elseif ($diff <= 1) {
-                        $score += 7;
+                        $score += 18;
+                    } elseif ($diff <= 2) {
+                        $score += 10;
                     } else {
+                        continue;
+                    }
+                }
+
+                if ($mBirthYear && $tBirthYear) {
+                    $bDiff = abs($mBirthYear - $tBirthYear);
+                    if ($bDiff === 0) {
+                        $score += 14;
+                    } elseif ($bDiff <= 3) {
+                        $score += 7;
+                    } elseif ($bDiff > 10) {
                         continue;
                     }
                 }
@@ -995,7 +1038,7 @@ class FamilyTreeController extends Controller
                 }
             }
 
-            if ($bestTomb && $bestScore >= 58) {
+            if ($bestTomb && $bestScore >= 62) {
                 $suggestions[] = [
                     'member' => $member,
                     'tomb' => $bestTomb,
@@ -1336,12 +1379,16 @@ class FamilyTreeController extends Controller
         $s = str_replace(['ى', 'ئ'], 'ي', $s);
         $s = str_replace(['ؤ'], 'و', $s);
         $s = preg_replace('/[^\x{0621}-\x{064A}0-9\s]/u', ' ', $s);
-        $s = preg_replace('/\bعبد\s+(ال\S+)/u', 'عبد$1', $s);
-        $s = preg_replace('/\bنصر\s+الله\b/u', 'نصرالله', $s);
-        $s = preg_replace('/\bاسد\s+الله\b/u', 'اسدالله', $s);
-        $s = preg_replace('/\bالله\s+كرم\b/u', 'اللهكرم', $s);
-        $s = preg_replace('/\bخدا\s+كرم\b/u', 'خداكرم', $s);
-        $s = preg_replace('/\bملا\s+هادي\b/u', 'ملاهادي', $s);
+        $s = preg_replace('/(^|\s)عبد\s+(ال\S+)/u', '$1عبد$2', $s);
+        $s = preg_replace('/(^|\s)نصر\s+الله(?=\s|$)/u', '$1نصرالله', $s);
+        $s = preg_replace('/(^|\s)اسد\s+الله(?=\s|$)/u', '$1اسدالله', $s);
+        $s = preg_replace('/(^|\s)الله\s+كرم(?=\s|$)/u', '$1اللهكرم', $s);
+        $s = preg_replace('/(^|\s)خدا\s+كرم(?=\s|$)/u', '$1خداكرم', $s);
+        $s = preg_replace('/(^|\s)ملا\s+هادي(?=\s|$)/u', '$1ملاهادي', $s);
+        $s = preg_replace('/(^|\s)ابو\s+القاسم(?=\s|$)/u', '$1ابوالقاسم', $s);
+        $s = preg_replace('/(^|\s)ابو\s+الفهود(?=\s|$)/u', '$1ابوالفهود', $s);
+        $s = preg_replace('/(^|\s)زين\s+العابدين(?=\s|$)/u', '$1زينالعابدين', $s);
+        $s = preg_replace('/(^|\s)ام\s+الخير(?=\s|$)/u', '$1امالخير', $s);
 
         $stopWords = [
             'المرحوم', 'المرحومه', 'مرحوم', 'مرحومه', 'الحاج', 'الحاجه',
@@ -1349,7 +1396,7 @@ class FamilyTreeController extends Controller
             'المهندس', 'المهندسه', 'الاستاذ', 'الاستاذه', 'المغفور', 'الفقيد',
             'الفقيده', 'فقيد', 'فقيده', 'الشاب', 'الطفل', 'الطفله', 'له', 'لها',
             'الشهيد', 'الشهيده', 'شهيد', 'شهيده', 'الوطن', 'بن', 'ابن', 'بنت',
-            'ال', 'د', 'م',
+            'ال', 'ال', 'آل', 'د', 'م',
         ];
 
         $parts = preg_split('/\s+/u', trim($s));
@@ -1361,6 +1408,26 @@ class FamilyTreeController extends Controller
             $out[] = $w;
         }
         return $out;
+    }
+
+    private static function extractCoreAndTail(array $words): array
+    {
+        $tails = ['معرفي', 'المعرفي', 'الرئيس', 'القنواتي'];
+        $hasTail = false;
+        foreach ($words as $w) {
+            if (in_array($w, $tails, true)) {
+                $hasTail = true;
+                break;
+            }
+        }
+        $core = $words;
+        while (!empty($core) && in_array(end($core), $tails, true)) {
+            array_pop($core);
+        }
+        return [
+            'core' => array_values($core),
+            'has_tail' => $hasTail,
+        ];
     }
 
     private static function stripFamilySurnameTail(array $words): array
