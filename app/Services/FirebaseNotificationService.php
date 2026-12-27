@@ -131,6 +131,87 @@ class FirebaseNotificationService
     }
 
     /**
+     * Dispatch an immediate high-priority security push instructing the previous device
+     * to terminate its local session right away when a new device logs in (or admin revokes session).
+     */
+    public function sendForceLogoutPush(string $deviceToken, int $userId, string $bodyMessage, string $reason = 'session_replaced'): void
+    {
+        $cleanToken = trim($deviceToken);
+        if ($cleanToken === '' || in_array(strtolower($cleanToken), ['non', 'null'], true)) {
+            return;
+        }
+
+        $titleStr = 'تنبيه أمان الحساب';
+        $bodyStr = trim($bodyMessage) !== ''
+            ? trim($bodyMessage)
+            : 'تم تسجيل الدخول إلى حسابك من جهاز آخر، تم إنهاء الجلسة الحالية تلقائياً.';
+
+        $payload = [
+            'message' => [
+                'token' => $cleanToken,
+                'notification' => [
+                    'title' => $titleStr,
+                    'body' => $bodyStr,
+                ],
+                'data' => [
+                    'click_action' => 'FLUTTER_NOTIFICATION_CLICK',
+                    'action' => 'force_logout',
+                    'title' => 'force_logout',
+                    'status' => $reason,
+                    'target_user_id' => (string) $userId,
+                    'body' => $bodyStr,
+                ],
+                'apns' => [
+                    'headers' => [
+                        'apns-push-type' => 'alert',
+                        'apns-priority' => '10',
+                    ],
+                    'payload' => [
+                        'aps' => [
+                            'alert' => [
+                                'title' => $titleStr,
+                                'body' => $bodyStr,
+                            ],
+                            'sound' => 'default',
+                            'content-available' => 1,
+                        ],
+                    ],
+                ],
+                'android' => [
+                    'priority' => 'high',
+                    'notification' => [
+                        'channel_id' => 'high_importance_channel',
+                        'default_sound' => true,
+                        'notification_priority' => 'PRIORITY_MAX',
+                        'visibility' => 'PUBLIC',
+                    ],
+                ],
+            ],
+        ];
+
+        try {
+            $accessToken = $this->getAccessToken();
+            $response = Http::withToken($accessToken)
+                ->timeout(8)
+                ->connectTimeout(5)
+                ->post($this->endpointUrl(), $payload);
+
+            if ($response->status() === 401 && $this->extractFcmErrorCode($response) === 'UNAUTHENTICATED') {
+                $accessToken = $this->getAccessToken(true);
+                Http::withToken($accessToken)
+                    ->timeout(8)
+                    ->connectTimeout(5)
+                    ->post($this->endpointUrl(), $payload);
+            }
+        } catch (Throwable $e) {
+            Log::info('Force-logout FCM push could not be delivered (device offline or token expired)', [
+                'user_id' => $userId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
      * Send a batch of notifications concurrently using HTTP pool and a single cached OAuth token.
      *
      * @param  array<int, array{token: string, badge: int}>  $items

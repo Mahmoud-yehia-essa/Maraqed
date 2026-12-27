@@ -998,6 +998,462 @@
     </div>
 </div>
 
+<!-- 2A. Live Mobile App Online Users & Current Screen Radar -->
+@php
+    $initPresence = $livePresence ?? [
+        'online_count' => 0,
+        'idle_count' => 0,
+        'connected_devices_count' => 0,
+        'active_users' => [],
+        'recent_users' => [],
+        'server_clock' => '',
+        'server_iso' => '',
+    ];
+@endphp
+<style>
+    .mq-live-presence-card {
+        border-radius: 17px;
+        border: 1px solid #d9e6e8;
+        background: #ffffff;
+        box-shadow: 0 8px 24px rgba(15, 41, 46, 0.06);
+        overflow: hidden;
+    }
+    .mq-live-presence-head {
+        background: linear-gradient(135deg, #0d262b 0%, #17454a 60%, #1f585d 100%);
+        border-bottom: 2.5px solid #d4af37;
+        padding: 13px 18px;
+        color: #ffffff;
+    }
+    .mq-live-presence-head h6 {
+        color: #ffffff !important;
+        margin: 0;
+        font-size: 15.5px;
+        font-weight: 800;
+    }
+    .mq-live-radar-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        display: inline-block;
+        background: #10b981;
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75);
+        animation: mqLiveRadarPulse 1.8s infinite;
+        flex-shrink: 0;
+    }
+    .mq-live-radar-dot.is-idle {
+        background: #f59e0b;
+        box-shadow: none;
+        animation: none;
+    }
+    .mq-live-radar-dot.is-calm {
+        background: #94a3b8;
+        box-shadow: none;
+        animation: none;
+    }
+    @keyframes mqLiveRadarPulse {
+        0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75); }
+        70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .mq-live-stat-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        background: rgba(255, 255, 255, 0.11);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #ffffff;
+        white-space: nowrap;
+    }
+    .mq-live-stat-pill.is-online-pill {
+        background: rgba(16, 185, 129, 0.18);
+        border-color: rgba(52, 211, 153, 0.45);
+        color: #a7f3d0;
+    }
+    .mq-live-stat-pill.is-idle-pill {
+        background: rgba(245, 158, 11, 0.18);
+        border-color: rgba(251, 191, 36, 0.42);
+        color: #fde68a;
+    }
+    .mq-live-user-tile {
+        border: 1px solid #e2ecee;
+        border-radius: 14px;
+        padding: 11px 13px;
+        background: linear-gradient(180deg, #ffffff 0%, #fafdfd 100%);
+        transition: all 0.16s ease;
+        height: 100%;
+        display: flex;
+        align-items: flex-start;
+        gap: 11px;
+    }
+    .mq-live-user-tile:hover {
+        border-color: #9dc2c6;
+        box-shadow: 0 5px 14px rgba(15, 41, 46, 0.06);
+        transform: translateY(-1px);
+    }
+    .mq-live-user-tile.is-online {
+        border-right: 3.5px solid #10b981;
+    }
+    .mq-live-user-tile.is-idle {
+        border-right: 3.5px solid #f59e0b;
+    }
+    .mq-live-avatar-wrap {
+        position: relative;
+        width: 46px;
+        height: 46px;
+        flex-shrink: 0;
+    }
+    .mq-live-avatar-img {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        object-fit: cover;
+        border: 1.5px solid #d4af37;
+        display: block;
+    }
+    .mq-live-avatar-fallback {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        background: #0f292e;
+        color: #ffe58f;
+        font-weight: 800;
+        font-size: 17px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1.5px solid rgba(212, 175, 55, 0.55);
+    }
+    .mq-live-avatar-status {
+        position: absolute;
+        bottom: -3px;
+        left: -3px;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        border: 2px solid #ffffff;
+        background: #10b981;
+    }
+    .mq-live-avatar-status.is-idle {
+        background: #f59e0b;
+    }
+    .mq-live-avatar-status.is-offline {
+        background: #94a3b8;
+    }
+    .mq-live-screen-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px 9px;
+        border-radius: 8px;
+        background: #eef6f6;
+        border: 1px solid #cbe0e2;
+        color: #0f292e;
+        font-size: 11.5px;
+        font-weight: 700;
+        max-width: 100%;
+    }
+    .mq-live-device-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2.5px 8px;
+        border-radius: 7px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 700;
+    }
+</style>
+
+<div class="mq-live-presence-card mb-4" id="mqLivePresenceCard">
+    <div class="mq-live-presence-head d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                  style="width:38px;height:38px;background:rgba(212,175,55,0.18);color:#ffe58f;border:1px solid rgba(212,175,55,0.48);font-size:19px;">
+                <i class="bx bx-broadcast"></i>
+            </span>
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <h6>المتواجدون الآن في التطبيق</h6>
+                    <span id="mqLiveHeaderDot"
+                          class="mq-live-radar-dot {{ ($initPresence['online_count'] ?? 0) > 0 ? '' : ((($initPresence['idle_count'] ?? 0) > 0) ? 'is-idle' : 'is-calm') }}"></span>
+                </div>
+                <small style="color:rgba(255,255,255,0.82);font-size:11.5px;">
+                    متابعة لحظية للمتصلين ونوع الجهاز والشاشة المتصفحة حالياً وتوقيت النشاط
+                </small>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="mq-live-stat-pill is-online-pill" title="المستخدمون الذين يتصفحون التطبيق في هذه اللحظة">
+                <span class="d-inline-block rounded-circle" style="width:8px;height:8px;background:#34d399;"></span>
+                متصل الآن: <strong id="mqLiveOnlineCount">{{ $initPresence['online_count'] ?? 0 }}</strong>
+            </span>
+
+            <span class="mq-live-stat-pill is-idle-pill" title="نشطون خلال آخر 5 دقائق أو التطبيق في الخلفية مؤقتاً">
+                <span class="d-inline-block rounded-circle" style="width:8px;height:8px;background:#fbbf24;"></span>
+                نشط مؤخراً: <strong id="mqLiveIdleCount">{{ $initPresence['idle_count'] ?? 0 }}</strong>
+            </span>
+
+            <span class="mq-live-stat-pill d-none d-md-inline-flex" title="إجمالي الأجهزة المسجلة بجلسة نشطة">
+                <i class="bx bx-mobile-alt"></i>
+                أجهزة متصلة: <strong id="mqLiveDevicesCount">{{ $initPresence['connected_devices_count'] ?? 0 }}</strong>
+            </span>
+
+            <span class="mq-live-stat-pill" style="font-size:11px;color:rgba(255,255,255,0.88);" title="توقيت آخر تحديث لحظي">
+                <i class="bx bx-time-five"></i>
+                <span id="mqLiveSyncClock">تحديث: {{ $initPresence['server_clock'] ?? 'الآن' }}</span>
+            </span>
+
+            <button type="button"
+                    class="btn btn-sm btn-outline-light px-2 py-1"
+                    id="mqLivePresenceRefreshBtn"
+                    style="border-radius:8px;font-size:12px;"
+                    title="تحديث فوري الآن">
+                <i class="bx bx-refresh fs-6 align-middle" id="mqLivePresenceRefreshIcon"></i>
+            </button>
+
+            <a href="{{ route('all.users', ['filter' => 'online']) }}"
+               class="btn btn-sm fw-bold px-3 py-1"
+               style="background:#d4af37;color:#091c20;border-radius:9px;font-size:12px;">
+                <i class="bx bx-group"></i> إدارة المتصلين
+            </a>
+        </div>
+    </div>
+
+    <div class="p-3" id="mqLivePresenceBody">
+        {{-- Hydrated immediately on load via initial server snapshot + updated every 15s --}}
+    </div>
+</div>
+
+<script>
+(function () {
+    const LIVE_URL = @json(route('admin.live.presence'));
+    const USERS_PAGE_URL = @json(route('all.users'));
+    const initialSnapshot = @json($initPresence);
+
+    const bodyEl = document.getElementById('mqLivePresenceBody');
+    const onlineCountEl = document.getElementById('mqLiveOnlineCount');
+    const idleCountEl = document.getElementById('mqLiveIdleCount');
+    const devicesCountEl = document.getElementById('mqLiveDevicesCount');
+    const syncClockEl = document.getElementById('mqLiveSyncClock');
+    const headerDotEl = document.getElementById('mqLiveHeaderDot');
+    const refreshBtn = document.getElementById('mqLivePresenceRefreshBtn');
+    const refreshIcon = document.getElementById('mqLivePresenceRefreshIcon');
+
+    if (!bodyEl) return;
+
+    let isPolling = false;
+
+    function escHtml(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function formatLocalClockWestern(isoStr, withSeconds, fallbackText) {
+        if (!isoStr) return fallbackText || '';
+        const dt = new Date(isoStr);
+        if (isNaN(dt.getTime())) return fallbackText || '';
+        let h = dt.getHours();
+        const ampm = h >= 12 ? 'م' : 'ص';
+        h = h % 12;
+        if (h === 0) h = 12;
+        const hh = h < 10 ? ('0' + h) : String(h);
+        const mm = dt.getMinutes() < 10 ? ('0' + dt.getMinutes()) : String(dt.getMinutes());
+        const ss = dt.getSeconds() < 10 ? ('0' + dt.getSeconds()) : String(dt.getSeconds());
+        return withSeconds ? (hh + ':' + mm + ':' + ss + ' ' + ampm) : (hh + ':' + mm + ' ' + ampm);
+    }
+
+    function buildUserPresenceTile(u, isRecentFallback) {
+        const isOnline = !isRecentFallback && u.presence_state === 'online';
+        const isIdle = !isRecentFallback && u.presence_state === 'idle';
+        const tileCls = isOnline ? 'is-online' : (isIdle ? 'is-idle' : '');
+        const dotCls = isOnline ? '' : (isIdle ? 'is-idle' : 'is-offline');
+
+        const initialChar = (u.name || 'م').trim().charAt(0) || 'م';
+        const avatarHtml = u.photo_url
+            ? '<img src="' + escHtml(u.photo_url) + '" alt="' + escHtml(u.name) + '" class="mq-live-avatar-img" loading="lazy">'
+            : '<div class="mq-live-avatar-fallback">' + escHtml(initialChar) + '</div>';
+
+        const platIcon = (u.device_platform === 'ios')
+            ? 'bxl-apple'
+            : ((u.device_platform === 'android') ? 'bxl-android' : 'bx-mobile-alt');
+
+        const localClock = formatLocalClockWestern(u.last_seen_iso, isOnline, u.clock_time);
+        const statusBadge = isOnline
+            ? '<span class="badge rounded-pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:10.5px;">متصل الآن</span>'
+            : (isIdle
+                ? '<span class="badge rounded-pill" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;font-size:10.5px;">' + escHtml(u.presence_label || 'نشط قبل قليل') + '</span>'
+                : '<span class="badge rounded-pill bg-light text-secondary border" style="font-size:10.5px;">آخر ظهور</span>');
+
+        const roleBadge = (u.role === 'admin')
+            ? ' <span class="badge" style="background:#0f292e;color:#ffe58f;font-size:9.5px;">مدير</span>'
+            : '';
+
+        const screenPrefix = isOnline ? 'يتصفح الآن:' : 'آخر شاشة:';
+        const screenTitle = u.current_screen || 'الرئيسية';
+
+        return (
+            '<div class="col-12 col-md-6 col-xl-4">' +
+                '<div class="mq-live-user-tile ' + tileCls + '">' +
+                    '<div class="mq-live-avatar-wrap">' +
+                        avatarHtml +
+                        '<span class="mq-live-avatar-status ' + dotCls + '"></span>' +
+                    '</div>' +
+                    '<div class="min-w-0 flex-grow-1">' +
+                        '<div class="d-flex align-items-center justify-content-between gap-1 mb-1">' +
+                            '<div class="fw-bold text-dark text-truncate" style="font-size:13.5px;" title="' + escHtml(u.name) + '">' +
+                                escHtml(u.name) + roleBadge +
+                            '</div>' +
+                            statusBadge +
+                        '</div>' +
+                        '<div class="mb-1">' +
+                            '<span class="mq-live-screen-badge text-truncate" title="' + screenPrefix + ' ' + escHtml(screenTitle) + '">' +
+                                '<i class="bx bx-window-open text-success"></i> ' +
+                                '<span class="text-muted fw-normal">' + screenPrefix + '</span> ' +
+                                '<strong>' + escHtml(screenTitle) + '</strong>' +
+                            '</span>' +
+                        '</div>' +
+                        '<div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mt-1">' +
+                            '<span class="mq-live-device-badge text-truncate" style="max-width:175px;" title="' + escHtml(u.device_name) + '">' +
+                                '<i class="bx ' + platIcon + '"></i> ' + escHtml(u.device_name) +
+                            '</span>' +
+                            '<span class="small text-muted fw-bold" style="font-size:11px;" title="' + escHtml(u.last_seen_full || '') + '">' +
+                                '<i class="bx bx-time-five align-middle"></i> ' +
+                                (localClock ? ('الساعة ' + escHtml(localClock)) : '') +
+                                (u.ago_human ? (' • ' + escHtml(u.ago_human)) : '') +
+                            '</span>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>' +
+            '</div>'
+        );
+    }
+
+    function renderSnapshot(snap) {
+        if (!snap) return;
+        const onlineCount = Number(snap.online_count || 0);
+        const idleCount = Number(snap.idle_count || 0);
+        const devCount = Number(snap.connected_devices_count || 0);
+
+        if (onlineCountEl) onlineCountEl.textContent = String(onlineCount);
+        if (idleCountEl) idleCountEl.textContent = String(idleCount);
+        if (devicesCountEl) devicesCountEl.textContent = String(devCount);
+
+        if (headerDotEl) {
+            headerDotEl.classList.remove('is-idle', 'is-calm');
+            if (onlineCount === 0 && idleCount > 0) {
+                headerDotEl.classList.add('is-idle');
+            } else if (onlineCount === 0) {
+                headerDotEl.classList.add('is-calm');
+            }
+        }
+
+        if (syncClockEl) {
+            const clk = formatLocalClockWestern(snap.server_iso, true, snap.server_clock);
+            syncClockEl.textContent = 'تحديث: ' + (clk || 'الآن');
+        }
+
+        const activeList = Array.isArray(snap.active_users) ? snap.active_users : [];
+        const recentList = Array.isArray(snap.recent_users) ? snap.recent_users : [];
+
+        if (activeList.length > 0) {
+            let html = '<div class="row g-2">';
+            activeList.forEach(function (u) {
+                html += buildUserPresenceTile(u, false);
+            });
+            html += '</div>';
+            bodyEl.innerHTML = html;
+            return;
+        }
+
+        let emptyHtml =
+            '<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 rounded-3" style="background:#f8fbfb;border:1px dashed #cbdce0;">' +
+                '<div class="d-flex align-items-center gap-2">' +
+                    '<span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width:32px;height:32px;background:#eef6f6;color:#0f292e;">' +
+                        '<i class="bx bx-wifi"></i>' +
+                    '</span>' +
+                    '<div>' +
+                        '<div class="fw-bold text-dark" style="font-size:13px;">لا يوجد مستخدمون يتصفحون التطبيق في هذه اللحظة</div>' +
+                        '<small class="text-muted" style="font-size:11.5px;">بمجرد فتح أي مستخدم للتطبيق سيظهر هنا فوراً مع نوع جهازه والشاشة التي يتصفحها وتوقيت دخوله</small>' +
+                    '</div>' +
+                '</div>' +
+                '<a href="' + escHtml(USERS_PAGE_URL) + '" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;font-size:11.5px;">عرض كل المستخدمين</a>' +
+            '</div>';
+
+        if (recentList.length > 0) {
+            emptyHtml += '<div class="small fw-bold text-secondary mt-3 mb-2"><i class="bx bx-history align-middle"></i> آخر المستخدمين تواجداً في التطبيق:</div>';
+            emptyHtml += '<div class="row g-2">';
+            recentList.forEach(function (u) {
+                emptyHtml += buildUserPresenceTile(u, true);
+            });
+            emptyHtml += '</div>';
+        }
+
+        bodyEl.innerHTML = emptyHtml;
+    }
+
+    function pollLivePresence(manual) {
+        if (isPolling) return;
+        if (!manual && document.hidden) return;
+
+        isPolling = true;
+        if (manual && refreshIcon) {
+            refreshIcon.classList.add('bx-spin');
+        }
+
+        fetch(LIVE_URL, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            credentials: 'same-origin'
+        })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+            if (data && data.status && data.presence) {
+                renderSnapshot(data.presence);
+            }
+        })
+        .catch(function () {})
+        .finally(function () {
+            isPolling = false;
+            if (refreshIcon) {
+                refreshIcon.classList.remove('bx-spin');
+            }
+        });
+    }
+
+    renderSnapshot(initialSnapshot);
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', function () {
+            pollLivePresence(true);
+        });
+    }
+
+    setInterval(function () {
+        pollLivePresence(false);
+    }, 15000);
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            pollLivePresence(false);
+        }
+    });
+})();
+</script>
+
 <!-- 2B. Proactive 48-Hour Upcoming Anniversary Smart Alert -->
 @if(!empty($upcoming48hAlerts))
 <div class="card border-0 mb-4 overflow-hidden"

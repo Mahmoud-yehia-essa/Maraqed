@@ -17,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'checkUserRole' => \App\Http\Middleware\CheckUserRole::class,
         ]);
 
+        $middleware->appendToGroup('api', \App\Http\Middleware\EnforceSingleDeviceSession::class);
+
 
     })
     ->withExceptions(function (Exceptions $exceptions) {

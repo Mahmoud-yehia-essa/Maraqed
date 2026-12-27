@@ -2,7 +2,7 @@
 @section('admin')
 @php
     $initialFilter = $statusFilter ?? 'all';
-    $uCounts = $userCounts ?? ['all' => 0, 'inactive' => 0, 'active' => 0, 'admins' => 0, 'has_token' => 0];
+    $uCounts = $userCounts ?? ['all' => 0, 'online' => 0, 'inactive' => 0, 'active' => 0, 'admins' => 0, 'has_token' => 0];
 @endphp
 
 <style>
@@ -631,6 +631,16 @@
         </span>
     </div>
 
+    <div class="mq-ukpi-card {{ $initialFilter === 'online' ? 'is-active' : '' }}" data-ufilter="online">
+        <div>
+            <div class="small text-muted fw-bold">متواجدون الآن</div>
+            <div class="mq-ukpi-num" style="color:#059669;" id="mqUCountOnline">{{ $uCounts['online'] ?? 0 }}</div>
+        </div>
+        <span class="mq-ukpi-icon" style="background:#ecfdf5;color:#059669;">
+            <i class="bx bx-broadcast"></i>
+        </span>
+    </div>
+
     <div class="mq-ukpi-card {{ $initialFilter === 'inactive' ? 'is-active' : '' }}" data-ufilter="inactive">
         <div>
             <div class="small text-muted fw-bold">بانتظار التفعيل</div>
@@ -752,7 +762,7 @@
                     <th style="width:125px;">الصلاحية</th>
                     <th style="min-width:175px;">الهاتف (تعديل مباشر)</th>
                     <th style="min-width:165px;">البريد الإلكتروني</th>
-                    <th class="text-center" style="width:110px;">الإشعارات</th>
+                    <th class="text-center" style="min-width:195px;">التواجد والجهاز والشاشة</th>
                     <th class="text-center" style="width:126px;">الإجراء</th>
                 </tr>
             </thead>
@@ -950,6 +960,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (el) el.textContent = String(val ?? 0);
         };
         setTxt('mqUCountAll', counts.all);
+        setTxt('mqUCountOnline', counts.online);
         setTxt('mqUCountInactive', counts.inactive);
         setTxt('mqUCountActive', counts.active);
         setTxt('mqUCountAdmins', counts.admins);
@@ -1025,6 +1036,19 @@ document.addEventListener('DOMContentLoaded', function () {
         );
     }
 
+    function formatUserClockWestern(isoStr, fallbackClock) {
+        if (!isoStr) return fallbackClock || '';
+        const dt = new Date(isoStr);
+        if (isNaN(dt.getTime())) return fallbackClock || '';
+        let h = dt.getHours();
+        const ampm = h >= 12 ? 'م' : 'ص';
+        h = h % 12;
+        if (h === 0) h = 12;
+        const hh = h < 10 ? ('0' + h) : String(h);
+        const mm = dt.getMinutes() < 10 ? ('0' + dt.getMinutes()) : String(dt.getMinutes());
+        return hh + ':' + mm + ' ' + ampm;
+    }
+
     function buildUserRowHtml(u) {
         const isChecked = !u.is_self && (selectAllFilteredActive || selectedIds.has(u.id));
         const isActive = (u.status === 'active');
@@ -1039,8 +1063,72 @@ document.addEventListener('DOMContentLoaded', function () {
             : '<span class="badge bg-warning-subtle text-dark border border-warning-subtle" style="font-size:10.5px;">بانتظار التفعيل</span>';
 
         const pushBadge = u.has_push_token
-            ? '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">مفعّلة</span>'
-            : '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">غير مفعّلة</span>';
+            ? '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" style="font-size:10px;">إشعارات مفعّلة</span>'
+            : '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1" style="font-size:10px;">غير مفعّلة</span>';
+
+        let deviceSessionHtml = '';
+        if (u.has_active_session) {
+            const platIcon = (u.device_platform === 'ios') ? 'bxl-apple' : ((u.device_platform === 'android') ? 'bxl-android' : 'bx-mobile-alt');
+            const seenTip = u.device_last_seen ? ('آخر نشاط: ' + esc(u.device_last_seen)) : 'جلسة نشطة حالياً';
+            const localClk = formatUserClockWestern(u.last_seen_iso, u.clock_time);
+
+            let livePresencePill = '';
+            if (u.presence_state === 'online') {
+                livePresencePill =
+                    '<div class="mb-1">' +
+                        '<span class="badge rounded-pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:10.5px;">' +
+                            '<span class="d-inline-block rounded-circle me-1" style="width:7px;height:7px;background:#10b981;vertical-align:middle;"></span>' +
+                            'متصل الآن' + (localClk ? (' • ' + esc(localClk)) : '') +
+                        '</span>' +
+                    '</div>';
+            } else if (u.presence_state === 'idle') {
+                livePresencePill =
+                    '<div class="mb-1">' +
+                        '<span class="badge rounded-pill" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;font-size:10.5px;">' +
+                            '<span class="d-inline-block rounded-circle me-1" style="width:7px;height:7px;background:#f59e0b;vertical-align:middle;"></span>' +
+                            esc(u.presence_label || 'نشط قبل قليل') + (localClk ? (' • ' + esc(localClk)) : '') +
+                        '</span>' +
+                    '</div>';
+            } else if (localClk || u.ago_human) {
+                livePresencePill =
+                    '<div class="small text-muted mb-1" style="font-size:10.5px;" title="' + seenTip + '">' +
+                        '<i class="bx bx-time-five align-middle"></i> ' +
+                        (localClk ? ('الساعة ' + esc(localClk)) : '') +
+                        (u.ago_human ? (' (' + esc(u.ago_human) + ')') : '') +
+                    '</div>';
+            }
+
+            const screenHtml = u.current_screen
+                ? '<div class="mb-1">' +
+                      '<span class="badge" style="background:#eef6f6;color:#0f292e;border:1px solid #cbe0e2;font-size:10.5px;">' +
+                          '<i class="bx bx-window-open align-middle text-success"></i> ' +
+                          (u.presence_state === 'online' ? 'يتصفح: ' : 'الشاشة: ') + esc(u.current_screen) +
+                      '</span>' +
+                  '</div>'
+                : '';
+
+            deviceSessionHtml =
+                livePresencePill +
+                screenHtml +
+                '<div class="d-inline-flex align-items-center justify-content-center gap-1 mb-1">' +
+                    '<span class="badge bg-dark-subtle text-dark border px-2 py-1 text-truncate" style="max-width:150px;font-size:10.5px;" title="' + esc(u.device_name) + ' • ' + seenTip + '">' +
+                        '<i class="bx ' + platIcon + ' align-middle"></i> ' + esc(u.device_name) +
+                    '</span>' +
+                    '<button type="button" class="btn btn-sm btn-outline-danger p-0 d-inline-flex align-items-center justify-content-center" ' +
+                            'style="width:22px;height:22px;border-radius:6px;" ' +
+                            'data-revoke-session="' + u.id + '" title="إخراج الجهاز وإنهاء الجلسة فوراً">' +
+                        '<i class="bx bx-log-out-circle" style="font-size:13.5px;"></i>' +
+                    '</button>' +
+                '</div>';
+        } else {
+            deviceSessionHtml = '<div class="small text-muted mb-1" style="font-size:11px;">لا يوجد جهاز متصل</div>';
+        }
+
+        const switchWarnBadge = (Number(u.switches_24h || 0) >= 3)
+            ? '<div class="mt-1"><span class="badge bg-warning text-dark" style="font-size:10px;" title="تم تبديل الأجهزة على هذا الحساب عدة مرات خلال 24 ساعة">' +
+                  '<i class="bx bx-error"></i> تبديل أجهزة (' + Number(u.switches_24h) + '/24س)' +
+              '</span></div>'
+            : '';
 
         return (
             '<tr id="mqUserRow_' + u.id + '" data-user-id="' + u.id + '" class="' + (isChecked ? 'is-selected' : '') + '">' +
@@ -1076,7 +1164,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         ? '<span class="small fw-bold text-secondary" dir="ltr">' + esc(u.email) + '</span>'
                         : '<span class="text-muted small">—</span>') +
                 '</td>' +
-                '<td class="text-center">' + pushBadge + '</td>' +
+                '<td class="text-center">' + deviceSessionHtml + '<div>' + pushBadge + '</div>' + switchWarnBadge + '</td>' +
                 '<td class="mq-uact-td">' +
                     '<div class="mq-uact-dock">' +
                         '<button type="button" ' +
@@ -1561,6 +1649,35 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
                 function () {
                     toggleStatusBtn.disabled = false;
+                }
+            );
+            return;
+        }
+
+        // 6b. Remote Revoke Active Mobile Device Session
+        const revokeSessionBtn = e.target.closest('[data-revoke-session]');
+        if (revokeSessionBtn && !revokeSessionBtn.disabled) {
+            e.preventDefault();
+            const uid = Number(revokeSessionBtn.getAttribute('data-revoke-session'));
+            const u = loadedUsersById.get(uid);
+            const lbl = u && u.name ? ('«' + esc(u.name) + '»') : ('#' + uid);
+            const devLbl = u && u.device_name ? (' (' + esc(u.device_name) + ')') : '';
+            confirmDangerAction(
+                'إنهاء جلسة الجهاز المتصل',
+                'هل تريد تسجيل الخروج إجبارياً من الجهاز المتصل' + devLbl + ' لحساب ' + lbl + '؟',
+                'نعم، أنهِ الجلسة فوراً',
+                function () {
+                    revokeSessionBtn.disabled = true;
+                    sendQuickUpdate(
+                        uid,
+                        { field: 'revoke_session' },
+                        function (updatedUser) {
+                            refreshSingleUserRowDOM(updatedUser, 'status');
+                        },
+                        function () {
+                            revokeSessionBtn.disabled = false;
+                        }
+                    );
                 }
             );
             return;

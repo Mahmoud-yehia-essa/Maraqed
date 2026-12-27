@@ -41,6 +41,9 @@ Route::post('/auth/otp/request', [AuthOtpController::class, 'requestOtp']);
 Route::post('/auth/otp/verify', [AuthOtpController::class, 'verifyOtp']);
 Route::post('/auth/register/otp/request', [AuthOtpController::class, 'requestRegisterOtp']);
 Route::post('/auth/register/otp/verify', [AuthOtpController::class, 'verifyRegisterOtp']);
+Route::post('/auth/session/check', [AuthOtpController::class, 'checkDeviceSession']);
+Route::post('/auth/session/presence', [AuthOtpController::class, 'updateDevicePresence']);
+Route::post('/auth/session/logout', [AuthOtpController::class, 'logoutDeviceSession']);
 
 
 

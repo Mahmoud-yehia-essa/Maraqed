@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Notification;
 use App\Services\AuthOtpService;
+use App\Services\DeviceSessionService;
 use App\Services\FirebaseNotificationService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -24,7 +25,7 @@ class UserController extends Controller
     public function allUsers(Request $request)
     {
         $statusFilter = trim((string) $request->query('filter', 'all'));
-        if (!in_array($statusFilter, ['all', 'inactive', 'active', 'admins', 'has_token'], true)) {
+        if (!in_array($statusFilter, ['all', 'online', 'inactive', 'active', 'admins', 'has_token'], true)) {
             $statusFilter = 'all';
         }
 
@@ -43,9 +44,25 @@ class UserController extends Controller
             $paginator = $query->paginate($perPage);
             $currentAuthId = (int) auth()->id();
 
+            $pageUserIds = array_map(fn ($item) => (int) $item->id, $paginator->items());
+            $deviceSessionsByUid = [];
+            if (!empty($pageUserIds)) {
+                try {
+                    DeviceSessionService::ensureSchema();
+                    $rows = DB::table('user_device_sessions')
+                        ->whereIn('user_id', $pageUserIds)
+                        ->get();
+                    foreach ($rows as $ds) {
+                        $deviceSessionsByUid[(int) $ds->user_id] = $ds;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+
             $items = [];
             foreach ($paginator->items() as $u) {
-                $items[] = $this->serializeAdminUserRow($u, $currentAuthId);
+                $ds = $deviceSessionsByUid[(int) $u->id] ?? false;
+                $items[] = $this->serializeAdminUserRow($u, $currentAuthId, $ds);
             }
 
             return response()->json([
@@ -158,6 +175,18 @@ class UserController extends Controller
             return response()->json([
                 'status' => true,
                 'message' => $msg,
+                'item' => $this->serializeAdminUserRow($user, $currentAuthId),
+                'counts' => $this->computeUsersKpiCounts(),
+            ], 200, [], JSON_UNESCAPED_UNICODE);
+        }
+
+        if ($field === 'revoke_session') {
+            DeviceSessionService::revokeByAdmin($user);
+            $user->refresh();
+
+            return response()->json([
+                'status' => true,
+                'message' => 'تم إنهاء جلسة الجهاز المتصل بحساب «' . $user->Name . '» وإخراجه من التطبيق فوراً.',
                 'item' => $this->serializeAdminUserRow($user, $currentAuthId),
                 'counts' => $this->computeUsersKpiCounts(),
             ], 200, [], JSON_UNESCAPED_UNICODE);
@@ -315,6 +344,10 @@ class UserController extends Controller
                 DB::table('sessions')->whereIn('user_id', $chunk)->delete();
             } catch (\Throwable $e) {
             }
+            try {
+                DB::table('user_device_sessions')->whereIn('user_id', $chunk)->delete();
+            } catch (\Throwable $e) {
+            }
             $deletedCount += User::whereIn('id', $chunk)->delete();
         }
 
@@ -336,8 +369,23 @@ class UserController extends Controller
             SUM(CASE WHEN token IS NOT NULL AND TRIM(token) != '' AND LOWER(TRIM(token)) NOT IN ('non', 'null') THEN 1 ELSE 0 END) as token_count
         ")->first();
 
+        $onlineCount = 0;
+        try {
+            DeviceSessionService::ensureSchema();
+            $onlineCutoff = Carbon::now()->subSeconds(DeviceSessionService::IDLE_WINDOW_SECONDS);
+            $onlineCount = DB::table('user_device_sessions')
+                ->whereNotNull('session_token_hash')
+                ->whereNull('revoked_at')
+                ->whereRaw("COALESCE(app_state, 'foreground') != 'offline'")
+                ->where('last_seen_at', '>=', $onlineCutoff)
+                ->count();
+        } catch (\Throwable $e) {
+            $onlineCount = 0;
+        }
+
         return [
             'all' => (int) ($row->total_all ?? 0),
+            'online' => (int) $onlineCount,
             'active' => (int) ($row->active_count ?? 0),
             'inactive' => (int) ($row->inactive_count ?? 0),
             'admins' => (int) ($row->admins_count ?? 0),
@@ -349,7 +397,18 @@ class UserController extends Controller
     {
         $query = User::query();
 
-        if ($statusFilter === 'inactive') {
+        if ($statusFilter === 'online') {
+            DeviceSessionService::ensureSchema();
+            $onlineCutoff = Carbon::now()->subSeconds(DeviceSessionService::IDLE_WINDOW_SECONDS);
+            $query->whereIn('id', function ($sub) use ($onlineCutoff) {
+                $sub->select('user_id')
+                    ->from('user_device_sessions')
+                    ->whereNotNull('session_token_hash')
+                    ->whereNull('revoked_at')
+                    ->whereRaw("COALESCE(app_state, 'foreground') != 'offline'")
+                    ->where('last_seen_at', '>=', $onlineCutoff);
+            });
+        } elseif ($statusFilter === 'inactive') {
             $query->where(function ($q) {
                 $q->whereNull('role')->orWhere('role', '!=', 'admin');
             })->where(function ($q) {
@@ -408,7 +467,7 @@ class UserController extends Controller
         return $query;
     }
 
-    private function serializeAdminUserRow(User $u, int $currentAuthId): array
+    private function serializeAdminUserRow(User $u, int $currentAuthId, $preloadedDeviceSession = null): array
     {
         $photoFile = trim((string) ($u->Photo ?? ''));
         $hasPhoto = false;
@@ -431,6 +490,38 @@ class UserController extends Controller
         $hasPushToken = $tokenVal !== '' && !in_array(strtolower($tokenVal), ['non', 'null'], true);
         $isActive = strtolower((string) ($u->status ?? '')) === 'active';
 
+        $ds = null;
+        if ($preloadedDeviceSession === null) {
+            try {
+                DeviceSessionService::ensureSchema();
+                $ds = DB::table('user_device_sessions')->where('user_id', $u->id)->first();
+            } catch (\Throwable $e) {
+                $ds = null;
+            }
+        } elseif ($preloadedDeviceSession !== false) {
+            $ds = $preloadedDeviceSession;
+        }
+
+        $presence = DeviceSessionService::formatSessionPresence($ds ?: null);
+        $hasActiveSession = $presence['has_active_session'];
+        $deviceName = $hasActiveSession ? trim((string) ($ds->device_name ?: 'جهاز متصل')) : '';
+        $devicePlatform = $hasActiveSession ? trim((string) ($ds->device_platform ?: 'mobile')) : '';
+        $lastSeenAt = $presence['last_seen_full'] !== ''
+            ? $presence['last_seen_full']
+            : (($ds !== null && !empty($ds->last_seen_at))
+                ? Carbon::parse($ds->last_seen_at)->format('Y-m-d H:i')
+                : '');
+
+        $switches24h = 0;
+        if ($ds !== null && !empty($ds->switch_window_at)) {
+            try {
+                if (Carbon::parse($ds->switch_window_at)->diffInHours(Carbon::now()) < 24) {
+                    $switches24h = (int) ($ds->switches_24h ?? 0);
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
         return [
             'id' => (int) $u->id,
             'is_self' => ((int) $u->id === $currentAuthId),
@@ -441,6 +532,17 @@ class UserController extends Controller
             'tel2' => (string) ($u->Tel2 ?? ''),
             'status' => $isActive ? 'active' : 'inactive',
             'has_push_token' => $hasPushToken,
+            'has_active_session' => $hasActiveSession,
+            'presence_state' => $presence['presence_state'],
+            'presence_label' => $presence['presence_label'],
+            'current_screen' => $presence['current_screen'],
+            'last_seen_iso' => $presence['last_seen_iso'],
+            'clock_time' => $presence['clock_time'],
+            'ago_human' => $presence['ago_human'],
+            'device_name' => $deviceName,
+            'device_platform' => $devicePlatform,
+            'device_last_seen' => $lastSeenAt,
+            'switches_24h' => $switches24h,
             'has_photo' => $hasPhoto,
             'photo_url' => $photoUrl,
             'edit_url' => route('edit.user', $u->id),
@@ -1026,11 +1128,14 @@ class UserController extends Controller
             ? trim((string) $user->Tel)
             : $normalizedEmail;
 
+        $deviceSessionToken = DeviceSessionService::issueExclusiveSession($user, $request);
+
         return response()->json([
             'success' => true,
             'code_key' => 'email_login_success',
             'message' => 'تم تسجيل الدخول بنجاح.',
             'session_phone' => $sessionPhone,
+            'session_token' => $deviceSessionToken,
             'user' => $userPayload,
         ], 200, [], JSON_UNESCAPED_UNICODE);
     }
@@ -1195,12 +1300,14 @@ class UserController extends Controller
 
     if ($userCreated) {
         $token = $userCreated->createToken('ourapptoken')->plainTextToken;
+        $deviceSessionToken = DeviceSessionService::issueExclusiveSession($userCreated, $request);
 
         return response()->json([
             'success' => true,
             'message' => 'Registration successful',
             'user' => $userCreated,
-            'token' => $token
+            'token' => $token,
+            'session_token' => $deviceSessionToken,
         ], 201);
     }
 

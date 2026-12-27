@@ -92,6 +92,7 @@ Route::controller(DashboardController::class)->middleware(['auth', 'verified','c
 
 
     Route::get('/dashboard', 'showDashboard')->name('dashboard');
+    Route::get('/admin/live-presence', 'livePresenceAjax')->name('admin.live.presence');
 
 
 });

@@ -594,6 +594,9 @@ class DashboardController extends Controller
         $upcoming48hAlerts = $remembranceDigest['upcoming_48h'] ?? [];
         $remembranceTicker = \App\Services\RemembranceTickerService::buildTickerPayload($allTombsForMap, $familyMembers);
 
+        // ===== Live Online Mobile Users & Screen Presence Snapshot =====
+        $livePresence = \App\Services\DeviceSessionService::getLivePresenceSnapshot();
+
         // Preserve legacy variable names in case any partial inspects them
         $users = $recentUsers;
         $tombs = $recentTombs;
@@ -625,10 +628,23 @@ class DashboardController extends Controller
             'upcoming48hAlerts',
             'scheduledNotifications',
             'remembranceTicker',
+            'livePresence',
             'users',
             'tombs',
             'blocks'
         ));
+    }
+
+    /**
+     * GET /admin/live-presence
+     * Lightweight JSON polling endpoint (every 15s) for real-time mobile users & current screens.
+     */
+    public function livePresenceAjax()
+    {
+        return response()->json([
+            'status' => true,
+            'presence' => \App\Services\DeviceSessionService::getLivePresenceSnapshot(),
+        ], 200, [], JSON_UNESCAPED_UNICODE);
     }
 
     /**
