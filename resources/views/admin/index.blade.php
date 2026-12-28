@@ -1155,6 +1155,11 @@
         font-size: 11.5px;
         font-weight: 700;
         max-width: 100%;
+        transition: background-color 0.35s ease, border-color 0.35s ease;
+    }
+    .mq-live-screen-badge.is-screen-updated {
+        background: #fef9c3;
+        border-color: #eab308;
     }
     .mq-live-device-badge {
         display: inline-flex;
@@ -1227,17 +1232,45 @@
     </div>
 
     <div class="p-3" id="mqLivePresenceBody">
-        {{-- Hydrated immediately on load via initial server snapshot + updated every 15s --}}
+        <div class="row g-2 d-none" id="mqLiveActiveGrid"></div>
+
+        <div class="d-none" id="mqLiveEmptyWrap">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 rounded-3"
+                 style="background:#f8fbfb;border:1px dashed #cbdce0;">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                          style="width:32px;height:32px;background:#eef6f6;color:#0f292e;">
+                        <i class="bx bx-wifi"></i>
+                    </span>
+                    <div>
+                        <div class="fw-bold text-dark" style="font-size:13px;">لا يوجد مستخدمون يتصفحون التطبيق في هذه اللحظة</div>
+                        <small class="text-muted" style="font-size:11.5px;">بمجرد فتح أي مستخدم للتطبيق سيظهر هنا فوراً مع نوع جهازه والشاشة التي يتصفحها وتوقيت دخوله</small>
+                    </div>
+                </div>
+                <a href="{{ route('all.users') }}" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;font-size:11.5px;">عرض كل المستخدمين</a>
+            </div>
+
+            <div class="d-none" id="mqLiveRecentSection">
+                <div class="small fw-bold text-secondary mt-3 mb-2">
+                    <i class="bx bx-history align-middle"></i> آخر المستخدمين تواجداً في التطبيق:
+                </div>
+                <div class="row g-2" id="mqLiveRecentGrid"></div>
+            </div>
+        </div>
     </div>
 </div>
 
 <script>
 (function () {
     const LIVE_URL = @json(route('admin.live.presence'));
-    const USERS_PAGE_URL = @json(route('all.users'));
     const initialSnapshot = @json($initPresence);
 
     const bodyEl = document.getElementById('mqLivePresenceBody');
+    const activeGridEl = document.getElementById('mqLiveActiveGrid');
+    const emptyWrapEl = document.getElementById('mqLiveEmptyWrap');
+    const recentSectionEl = document.getElementById('mqLiveRecentSection');
+    const recentGridEl = document.getElementById('mqLiveRecentGrid');
+
     const onlineCountEl = document.getElementById('mqLiveOnlineCount');
     const idleCountEl = document.getElementById('mqLiveIdleCount');
     const devicesCountEl = document.getElementById('mqLiveDevicesCount');
@@ -1246,7 +1279,7 @@
     const refreshBtn = document.getElementById('mqLivePresenceRefreshBtn');
     const refreshIcon = document.getElementById('mqLivePresenceRefreshIcon');
 
-    if (!bodyEl) return;
+    if (!bodyEl || !activeGridEl || !emptyWrapEl) return;
 
     let isPolling = false;
 
@@ -1257,6 +1290,16 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#039;');
+    }
+
+    function setTextIfChanged(el, val) {
+        if (!el) return false;
+        const next = String(val == null ? '' : val);
+        if (el.textContent !== next) {
+            el.textContent = next;
+            return true;
+        }
+        return false;
     }
 
     function formatLocalClockWestern(isoStr, withSeconds, fallbackText) {
@@ -1273,70 +1316,194 @@
         return withSeconds ? (hh + ':' + mm + ':' + ss + ' ' + ampm) : (hh + ':' + mm + ' ' + ampm);
     }
 
-    function buildUserPresenceTile(u, isRecentFallback) {
+    function buildStatusBadgeHtml(isOnline, isIdle, label) {
+        if (isOnline) {
+            return '<span class="badge rounded-pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:10.5px;">متصل الآن</span>';
+        }
+        if (isIdle) {
+            return '<span class="badge rounded-pill" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;font-size:10.5px;">' + escHtml(label || 'نشط قبل قليل') + '</span>';
+        }
+        return '<span class="badge rounded-pill bg-light text-secondary border" style="font-size:10.5px;">آخر ظهور</span>';
+    }
+
+    function buildAvatarInnerHtml(photoUrl, name, initialChar) {
+        if (photoUrl) {
+            return '<img src="' + escHtml(photoUrl) + '" alt="' + escHtml(name) + '" class="mq-live-avatar-img" decoding="async">';
+        }
+        return '<div class="mq-live-avatar-fallback">' + escHtml(initialChar) + '</div>';
+    }
+
+    function createUserTileElement(u, isRecentFallback) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'col-12 col-md-6 col-xl-4';
+        wrapper.setAttribute('data-live-uid', String(u.user_id));
+
+        wrapper.innerHTML =
+            '<div class="mq-live-user-tile" data-slot="tile">' +
+                '<div class="mq-live-avatar-wrap">' +
+                    '<div data-slot="avatar"></div>' +
+                    '<span class="mq-live-avatar-status" data-slot="dot"></span>' +
+                '</div>' +
+                '<div class="min-w-0 flex-grow-1">' +
+                    '<div class="d-flex align-items-center justify-content-between gap-1 mb-1">' +
+                        '<div class="fw-bold text-dark text-truncate" style="font-size:13.5px;" data-slot="name-wrap">' +
+                            '<span data-slot="name"></span>' +
+                            '<span data-slot="role"></span>' +
+                        '</div>' +
+                        '<div data-slot="status"></div>' +
+                    '</div>' +
+                    '<div class="mb-1">' +
+                        '<span class="mq-live-screen-badge text-truncate" data-slot="screen-pill">' +
+                            '<i class="bx bx-window-open text-success"></i> ' +
+                            '<span class="text-muted fw-normal" data-slot="screen-prefix"></span> ' +
+                            '<strong data-slot="screen-title"></strong>' +
+                        '</span>' +
+                    '</div>' +
+                    '<div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mt-1">' +
+                        '<span class="mq-live-device-badge text-truncate" style="max-width:175px;" data-slot="device-pill">' +
+                            '<i data-slot="device-icon"></i> <span data-slot="device-name"></span>' +
+                        '</span>' +
+                        '<span class="small text-muted fw-bold" style="font-size:11px;" data-slot="clock-wrap">' +
+                            '<i class="bx bx-time-five align-middle"></i> ' +
+                            '<span data-slot="clock-text"></span>' +
+                        '</span>' +
+                    '</div>' +
+                '</div>' +
+            '</div>';
+
+        patchUserTileElement(wrapper, u, isRecentFallback, true);
+        return wrapper;
+    }
+
+    /**
+     * Surgically updates ONLY changed text/classes inside an existing tile without ever
+     * touching or re-creating the `<img>` element when `photo_url` is unchanged (0% flash).
+     */
+    function patchUserTileElement(colEl, u, isRecentFallback, isInitialMount) {
         const isOnline = !isRecentFallback && u.presence_state === 'online';
         const isIdle = !isRecentFallback && u.presence_state === 'idle';
-        const tileCls = isOnline ? 'is-online' : (isIdle ? 'is-idle' : '');
-        const dotCls = isOnline ? '' : (isIdle ? 'is-idle' : 'is-offline');
+        const tileCls = 'mq-live-user-tile' + (isOnline ? ' is-online' : (isIdle ? ' is-idle' : ''));
+        const dotCls = 'mq-live-avatar-status' + (isOnline ? '' : (isIdle ? ' is-idle' : ' is-offline'));
 
+        const tileEl = colEl.querySelector('[data-slot="tile"]');
+        if (tileEl && tileEl.className !== tileCls) {
+            tileEl.className = tileCls;
+        }
+
+        const dotEl = colEl.querySelector('[data-slot="dot"]');
+        if (dotEl && dotEl.className !== dotCls) {
+            dotEl.className = dotCls;
+        }
+
+        // Preserve existing `<img>` node untouched unless photo_url actually changed!
+        const photoUrl = String(u.photo_url || '');
         const initialChar = (u.name || 'م').trim().charAt(0) || 'م';
-        const avatarHtml = u.photo_url
-            ? '<img src="' + escHtml(u.photo_url) + '" alt="' + escHtml(u.name) + '" class="mq-live-avatar-img" loading="lazy">'
-            : '<div class="mq-live-avatar-fallback">' + escHtml(initialChar) + '</div>';
+        const avatarKey = photoUrl ? ('img:' + photoUrl) : ('char:' + initialChar);
+        if (colEl.getAttribute('data-avatar-key') !== avatarKey) {
+            const avatarSlot = colEl.querySelector('[data-slot="avatar"]');
+            if (avatarSlot) {
+                avatarSlot.innerHTML = buildAvatarInnerHtml(photoUrl, u.name || '', initialChar);
+            }
+            colEl.setAttribute('data-avatar-key', avatarKey);
+        }
 
-        const platIcon = (u.device_platform === 'ios')
-            ? 'bxl-apple'
-            : ((u.device_platform === 'android') ? 'bxl-android' : 'bx-mobile-alt');
+        const nameWrap = colEl.querySelector('[data-slot="name-wrap"]');
+        if (nameWrap && nameWrap.getAttribute('title') !== String(u.name || '')) {
+            nameWrap.setAttribute('title', String(u.name || ''));
+        }
+        setTextIfChanged(colEl.querySelector('[data-slot="name"]'), u.name || '');
 
-        const localClock = formatLocalClockWestern(u.last_seen_iso, isOnline, u.clock_time);
-        const statusBadge = isOnline
-            ? '<span class="badge rounded-pill" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:10.5px;">متصل الآن</span>'
-            : (isIdle
-                ? '<span class="badge rounded-pill" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;font-size:10.5px;">' + escHtml(u.presence_label || 'نشط قبل قليل') + '</span>'
-                : '<span class="badge rounded-pill bg-light text-secondary border" style="font-size:10.5px;">آخر ظهور</span>');
+        const roleKey = u.role === 'admin' ? 'admin' : 'user';
+        if (colEl.getAttribute('data-role-key') !== roleKey) {
+            const roleSlot = colEl.querySelector('[data-slot="role"]');
+            if (roleSlot) {
+                roleSlot.innerHTML = roleKey === 'admin'
+                    ? ' <span class="badge" style="background:#0f292e;color:#ffe58f;font-size:9.5px;">مدير</span>'
+                    : '';
+            }
+            colEl.setAttribute('data-role-key', roleKey);
+        }
 
-        const roleBadge = (u.role === 'admin')
-            ? ' <span class="badge" style="background:#0f292e;color:#ffe58f;font-size:9.5px;">مدير</span>'
-            : '';
+        const statusKey = (isOnline ? 'online' : (isIdle ? 'idle:' + (u.presence_label || '') : 'recent'));
+        if (colEl.getAttribute('data-status-key') !== statusKey) {
+            const statusSlot = colEl.querySelector('[data-slot="status"]');
+            if (statusSlot) {
+                statusSlot.innerHTML = buildStatusBadgeHtml(isOnline, isIdle, u.presence_label);
+            }
+            colEl.setAttribute('data-status-key', statusKey);
+        }
 
         const screenPrefix = isOnline ? 'يتصفح الآن:' : 'آخر شاشة:';
         const screenTitle = u.current_screen || 'الرئيسية';
+        setTextIfChanged(colEl.querySelector('[data-slot="screen-prefix"]'), screenPrefix);
+        const screenChanged = setTextIfChanged(colEl.querySelector('[data-slot="screen-title"]'), screenTitle);
 
-        return (
-            '<div class="col-12 col-md-6 col-xl-4">' +
-                '<div class="mq-live-user-tile ' + tileCls + '">' +
-                    '<div class="mq-live-avatar-wrap">' +
-                        avatarHtml +
-                        '<span class="mq-live-avatar-status ' + dotCls + '"></span>' +
-                    '</div>' +
-                    '<div class="min-w-0 flex-grow-1">' +
-                        '<div class="d-flex align-items-center justify-content-between gap-1 mb-1">' +
-                            '<div class="fw-bold text-dark text-truncate" style="font-size:13.5px;" title="' + escHtml(u.name) + '">' +
-                                escHtml(u.name) + roleBadge +
-                            '</div>' +
-                            statusBadge +
-                        '</div>' +
-                        '<div class="mb-1">' +
-                            '<span class="mq-live-screen-badge text-truncate" title="' + screenPrefix + ' ' + escHtml(screenTitle) + '">' +
-                                '<i class="bx bx-window-open text-success"></i> ' +
-                                '<span class="text-muted fw-normal">' + screenPrefix + '</span> ' +
-                                '<strong>' + escHtml(screenTitle) + '</strong>' +
-                            '</span>' +
-                        '</div>' +
-                        '<div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mt-1">' +
-                            '<span class="mq-live-device-badge text-truncate" style="max-width:175px;" title="' + escHtml(u.device_name) + '">' +
-                                '<i class="bx ' + platIcon + '"></i> ' + escHtml(u.device_name) +
-                            '</span>' +
-                            '<span class="small text-muted fw-bold" style="font-size:11px;" title="' + escHtml(u.last_seen_full || '') + '">' +
-                                '<i class="bx bx-time-five align-middle"></i> ' +
-                                (localClock ? ('الساعة ' + escHtml(localClock)) : '') +
-                                (u.ago_human ? (' • ' + escHtml(u.ago_human)) : '') +
-                            '</span>' +
-                        '</div>' +
-                    '</div>' +
-                '</div>' +
-            '</div>'
-        );
+        const screenPill = colEl.querySelector('[data-slot="screen-pill"]');
+        if (screenPill) {
+            const fullScreenTip = screenPrefix + ' ' + screenTitle;
+            if (screenPill.getAttribute('title') !== fullScreenTip) {
+                screenPill.setAttribute('title', fullScreenTip);
+            }
+            if (screenChanged && !isInitialMount) {
+                screenPill.classList.add('is-screen-updated');
+                setTimeout(function () {
+                    screenPill.classList.remove('is-screen-updated');
+                }, 900);
+            }
+        }
+
+        const platIconCls = 'bx ' + ((u.device_platform === 'ios')
+            ? 'bxl-apple'
+            : ((u.device_platform === 'android') ? 'bxl-android' : 'bx-mobile-alt'));
+        const devIconEl = colEl.querySelector('[data-slot="device-icon"]');
+        if (devIconEl && devIconEl.className !== platIconCls) {
+            devIconEl.className = platIconCls;
+        }
+        setTextIfChanged(colEl.querySelector('[data-slot="device-name"]'), u.device_name || '');
+        const devPill = colEl.querySelector('[data-slot="device-pill"]');
+        if (devPill && devPill.getAttribute('title') !== String(u.device_name || '')) {
+            devPill.setAttribute('title', String(u.device_name || ''));
+        }
+
+        const localClock = formatLocalClockWestern(u.last_seen_iso, isOnline, u.clock_time);
+        const clockLine = (localClock ? ('الساعة ' + localClock) : '') + (u.ago_human ? (' • ' + u.ago_human) : '');
+        setTextIfChanged(colEl.querySelector('[data-slot="clock-text"]'), clockLine);
+        const clockWrap = colEl.querySelector('[data-slot="clock-wrap"]');
+        if (clockWrap && clockWrap.getAttribute('title') !== String(u.last_seen_full || '')) {
+            clockWrap.setAttribute('title', String(u.last_seen_full || ''));
+        }
+    }
+
+    function reconcileUserGrid(gridEl, usersList, isRecentFallback) {
+        if (!gridEl) return;
+        const existingByUid = new Map();
+        Array.from(gridEl.querySelectorAll('[data-live-uid]')).forEach(function (el) {
+            existingByUid.set(el.getAttribute('data-live-uid'), el);
+        });
+
+        const activeUids = new Set();
+        usersList.forEach(function (u, idx) {
+            const uidStr = String(u.user_id);
+            activeUids.add(uidStr);
+
+            let colEl = existingByUid.get(uidStr);
+            if (colEl) {
+                patchUserTileElement(colEl, u, isRecentFallback, false);
+            } else {
+                colEl = createUserTileElement(u, isRecentFallback);
+            }
+
+            const currentAtIdx = gridEl.children[idx] || null;
+            if (currentAtIdx !== colEl) {
+                gridEl.insertBefore(colEl, currentAtIdx);
+            }
+        });
+
+        existingByUid.forEach(function (el, uidStr) {
+            if (!activeUids.has(uidStr)) {
+                el.remove();
+            }
+        });
     }
 
     function renderSnapshot(snap) {
@@ -1345,61 +1512,44 @@
         const idleCount = Number(snap.idle_count || 0);
         const devCount = Number(snap.connected_devices_count || 0);
 
-        if (onlineCountEl) onlineCountEl.textContent = String(onlineCount);
-        if (idleCountEl) idleCountEl.textContent = String(idleCount);
-        if (devicesCountEl) devicesCountEl.textContent = String(devCount);
+        setTextIfChanged(onlineCountEl, onlineCount);
+        setTextIfChanged(idleCountEl, idleCount);
+        setTextIfChanged(devicesCountEl, devCount);
 
         if (headerDotEl) {
-            headerDotEl.classList.remove('is-idle', 'is-calm');
-            if (onlineCount === 0 && idleCount > 0) {
-                headerDotEl.classList.add('is-idle');
-            } else if (onlineCount === 0) {
-                headerDotEl.classList.add('is-calm');
+            const nextDotCls = 'mq-live-radar-dot' + (onlineCount > 0 ? '' : (idleCount > 0 ? ' is-idle' : ' is-calm'));
+            if (headerDotEl.className !== nextDotCls) {
+                headerDotEl.className = nextDotCls;
             }
         }
 
         if (syncClockEl) {
             const clk = formatLocalClockWestern(snap.server_iso, true, snap.server_clock);
-            syncClockEl.textContent = 'تحديث: ' + (clk || 'الآن');
+            setTextIfChanged(syncClockEl, 'تحديث: ' + (clk || 'الآن'));
         }
 
         const activeList = Array.isArray(snap.active_users) ? snap.active_users : [];
         const recentList = Array.isArray(snap.recent_users) ? snap.recent_users : [];
 
         if (activeList.length > 0) {
-            let html = '<div class="row g-2">';
-            activeList.forEach(function (u) {
-                html += buildUserPresenceTile(u, false);
-            });
-            html += '</div>';
-            bodyEl.innerHTML = html;
+            emptyWrapEl.classList.add('d-none');
+            activeGridEl.classList.remove('d-none');
+            reconcileUserGrid(activeGridEl, activeList, false);
             return;
         }
 
-        let emptyHtml =
-            '<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 rounded-3" style="background:#f8fbfb;border:1px dashed #cbdce0;">' +
-                '<div class="d-flex align-items-center gap-2">' +
-                    '<span class="d-inline-flex align-items-center justify-content-center rounded-circle" style="width:32px;height:32px;background:#eef6f6;color:#0f292e;">' +
-                        '<i class="bx bx-wifi"></i>' +
-                    '</span>' +
-                    '<div>' +
-                        '<div class="fw-bold text-dark" style="font-size:13px;">لا يوجد مستخدمون يتصفحون التطبيق في هذه اللحظة</div>' +
-                        '<small class="text-muted" style="font-size:11.5px;">بمجرد فتح أي مستخدم للتطبيق سيظهر هنا فوراً مع نوع جهازه والشاشة التي يتصفحها وتوقيت دخوله</small>' +
-                    '</div>' +
-                '</div>' +
-                '<a href="' + escHtml(USERS_PAGE_URL) + '" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;font-size:11.5px;">عرض كل المستخدمين</a>' +
-            '</div>';
+        activeGridEl.classList.add('d-none');
+        emptyWrapEl.classList.remove('d-none');
 
-        if (recentList.length > 0) {
-            emptyHtml += '<div class="small fw-bold text-secondary mt-3 mb-2"><i class="bx bx-history align-middle"></i> آخر المستخدمين تواجداً في التطبيق:</div>';
-            emptyHtml += '<div class="row g-2">';
-            recentList.forEach(function (u) {
-                emptyHtml += buildUserPresenceTile(u, true);
-            });
-            emptyHtml += '</div>';
+        if (recentSectionEl && recentGridEl) {
+            if (recentList.length > 0) {
+                recentSectionEl.classList.remove('d-none');
+                reconcileUserGrid(recentGridEl, recentList, true);
+            } else {
+                recentSectionEl.classList.add('d-none');
+                reconcileUserGrid(recentGridEl, [], true);
+            }
         }
-
-        bodyEl.innerHTML = emptyHtml;
     }
 
     function pollLivePresence(manual) {
