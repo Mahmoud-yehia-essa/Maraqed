@@ -31,10 +31,11 @@ Route::get('/', function () {
     return redirect()->route('dashboard');
 });
 
-// Public Privacy Policy & Terms routes (including legacy /maraqed_terms.pdf redirect so older app builds work seamlessly)
+// Public Privacy Policy & Terms routes (including legacy /maraqed_terms.pdf & /privacy-policy.html redirects)
 Route::get('/privacy-policy', function () {
     return view('frontend.privacy_policy');
 })->name('privacy.policy');
+Route::get('/privacy-policy.html', fn () => redirect()->route('privacy.policy', [], 301));
 Route::get('/privacy', fn () => redirect()->route('privacy.policy', [], 301));
 Route::get('/terms', fn () => redirect()->route('privacy.policy', [], 301));
 Route::get('/maraqed_terms.pdf', fn () => redirect()->route('privacy.policy', [], 301));
